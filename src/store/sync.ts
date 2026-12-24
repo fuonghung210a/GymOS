@@ -1,10 +1,12 @@
 import { create } from 'zustand';
 import { parseBackup } from '@/lib/backup';
+import { mergeData, snapshot, type Snapshot } from '@/lib/merge';
 import { store } from '@/lib/storage';
 import { supabase } from '@/lib/supabase';
 import type { AppData } from '@/types';
-import { hadSavedData, replaceData, STORAGE_KEY, useData } from './data';
+import { hadSavedData, replaceData, STORAGE_KEY, useData, useSaved } from './data';
 import { pullHealth } from './health';
+import { toast } from './ui';
 
 type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
 
@@ -30,6 +32,7 @@ interface SyncMeta {
 }
 
 export const META_KEY = 'gymos-sync';
+export const BASE_KEY = 'gymos-sync-base';
 const TABLE = 'gymos_data';
 const PUSH_DELAY = 1500;
 
@@ -45,6 +48,26 @@ function readMeta(): SyncMeta {
 
 const writeMeta = (patch: Partial<SyncMeta>) =>
   store(META_KEY, JSON.stringify({ ...readMeta(), ...patch }));
+
+/** Dấu vân tay của bản đã đồng bộ lần cuối; null khi chưa có hoặc không khớp với `remoteAt`. */
+function readBase(remoteAt: string | null): Snapshot | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(BASE_KEY) ?? 'null');
+    return saved && saved.at === remoteAt ? saved.base : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Ghi nhớ rằng máy này đã có đủ nội dung của bản `at` trên server. */
+function remember(uid: string, at: string, data: AppData, dirty: boolean) {
+  // Máy đầy bộ nhớ, bản trên máy vẫn là bản cũ: đừng ghi là đã khớp với server.
+  if (!useSaved.getState().ok) return;
+  writeMeta({ userId: uid, remoteAt: at, dirty });
+  // Không lưu được mốc thì bỏ mốc cũ; lần xung đột tới sẽ hỏi thay vì gộp sai.
+  if (!store(BASE_KEY, JSON.stringify({ at, base: snapshot(data) })))
+    localStorage.removeItem(BASE_KEY);
+}
 
 let userId: string | null = null;
 let applyingExternal = false;
@@ -74,7 +97,7 @@ async function push(uid: string, remoteAt: string | null) {
   if (error) throw error;
   if (!saved.length) return false;
   const changedMeanwhile = useData.getState() !== data;
-  writeMeta({ userId: uid, remoteAt: saved[0].updated_at, dirty: changedMeanwhile });
+  remember(uid, saved[0].updated_at, data, changedMeanwhile);
   if (changedMeanwhile) schedulePush();
   return true;
 }
@@ -92,7 +115,10 @@ async function syncOnce(uid: string) {
 
   if (!head) return push(uid, null);
   if (linked && head.updated_at === known.remoteAt) {
-    return readMeta().dirty ? push(uid, head.updated_at) : true;
+    if (readMeta().dirty) return push(uid, head.updated_at);
+    // Máy đồng bộ từ bản app cũ chưa có mốc: hai bên đang khớp nên tạo luôn.
+    if (!readBase(head.updated_at)) remember(uid, head.updated_at, useData.getState(), false);
+    return true;
   }
 
   const { data: remote, error: loadError } = await supabase!
@@ -103,8 +129,17 @@ async function syncOnce(uid: string) {
   if (loadError) throw loadError;
   const remoteData = parseBackup(JSON.stringify(remote.data));
 
-  // Cả hai nơi đều có thay đổi: không tự ý bỏ bên nào.
   if (readMeta().dirty) {
+    // Cả hai nơi đều có thay đổi: gộp theo từng mục.
+    const base = linked ? readBase(known.remoteAt) : null;
+    if (base) {
+      applyExternal(mergeData(useData.getState(), remoteData, base));
+      remember(uid, remote.updated_at, remoteData, true);
+      const pushed = await push(uid, remote.updated_at);
+      if (pushed && useSaved.getState().ok) toast('Đã gộp thay đổi từ thiết bị khác');
+      return pushed;
+    }
+    // Lần đầu nối máy này với tài khoản: hai bộ dữ liệu không liên quan nên phải hỏi.
     const useServer = confirm(
       'Dữ liệu trên máy này và trên server khác nhau.\n\n' +
         'OK: dùng bản trên server, bỏ thay đổi trên máy này.\n' +
@@ -113,7 +148,7 @@ async function syncOnce(uid: string) {
     if (!useServer) return push(uid, remote.updated_at);
   }
   applyExternal(remoteData);
-  writeMeta({ userId: uid, remoteAt: remote.updated_at, dirty: false });
+  remember(uid, remote.updated_at, remoteData, false);
   return true;
 }
 

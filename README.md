@@ -95,7 +95,7 @@ Bản build là PWA (`vite-plugin-pwa`): sau lần mở đầu tiên, app chạy
 2. Chép `.env.example` thành `.env` và điền URL cùng khoá publishable.
 3. Tạo tài khoản trong Supabase: **Authentication → Users → Add user**, rồi đăng nhập ở trang Cài đặt.
 
-App luôn lưu trên máy trước rồi mới đẩy lên server (`src/store/sync.ts`). Khi cả máy và server đều có thay đổi mới, app hỏi giữ bản nào. Đổi `.env` thì phải build lại.
+App luôn lưu trên máy trước rồi mới đẩy lên server (`src/store/sync.ts`). Khi cả máy và server đều có thay đổi mới, app gộp theo từng mục (`src/lib/merge.ts`): cùng một mục đổi ở cả hai nơi thì máy đang dùng thắng, một bên xoá một bên sửa thì giữ bản sửa. App chỉ hỏi giữ bản nào ở lần đầu nối một máy đã có dữ liệu riêng vào tài khoản. Đổi `.env` thì phải build lại.
 
 ## Giấc ngủ từ Apple Health (không bắt buộc)
 

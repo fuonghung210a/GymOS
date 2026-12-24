@@ -3,7 +3,7 @@ import { Button, Card, PageHeader } from '@/components/ui';
 import { today } from '@/lib/date';
 import { downloadText } from '@/lib/backup';
 import { STORAGE_KEY } from '@/store/data';
-import { META_KEY } from '@/store/sync';
+import { BASE_KEY, META_KEY } from '@/store/sync';
 
 /** Bản lưu hỏng gần nhất, giữ lại trên máy phòng khi tệp tải về bị lạc. */
 const BROKEN_KEY = 'gymos-v1-broken';
@@ -19,6 +19,7 @@ function startOver(raw: string) {
   }
   // Quên trạng thái đồng bộ: lần mở tới, máy đã đăng nhập sẽ lấy lại bản trên server.
   localStorage.removeItem(META_KEY);
+  localStorage.removeItem(BASE_KEY);
   location.reload();
   return true;
 }
