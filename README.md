@@ -122,7 +122,7 @@ Cần đăng nhập đồng bộ trước. API key nằm trên Supabase, không 
 3. **Edge Functions → Deploy a new function → Via Editor**, đặt tên đúng là `ai`, dán toàn bộ `supabase/functions/ai/index.ts` rồi bấm **Deploy function**.
 4. Mở app: **Cài đặt → Trợ lý AI → Kiểm tra kết nối**.
 
-Nút chat nổi ở góc phải có trên mọi trang (`src/features/ai/ChatButton.tsx`), dùng chung hội thoại với thẻ **Hỏi AI** ở trang Nhận xét.
+Nút chat nổi ở góc phải có trên mọi trang (`src/features/ai/ChatButton.tsx`), dùng chung hội thoại với thẻ **Hỏi AI** ở trang Nhận xét. Kể món đã ăn, cân nặng, giấc ngủ hoặc đau mỏi thì AI đề xuất (`src/features/ai/ChatLogCard.tsx`), bạn xem lại rồi bấm **Ghi** mới vào nhật ký (`src/store/chatLog.ts`).
 
 Model đang quá tải thì hàm tự thử model dự phòng. Đổi model bằng secret `AI_MODEL` (nhiều model thì cách nhau bằng dấu phẩy); dùng dịch vụ khác tương thích OpenAI bằng `AI_BASE_URL`. Khi có lỗi, xem **Edge Functions → ai → Logs**.
 

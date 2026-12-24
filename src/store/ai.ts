@@ -4,6 +4,7 @@ import {
   analyticsContext,
   exerciseList,
   foodList,
+  foodNames,
   insightsContext,
   nutritionContext,
   recoveryContext,
@@ -11,13 +12,17 @@ import {
   supplementsContext,
   workoutsOf,
 } from '@/lib/aiContext';
-import { today } from '@/lib/date';
+import { MEAL_TYPES, MUSCLE_GROUPS } from '@/data/constants';
+import { clockOf, shiftDate, today } from '@/lib/date';
 import type { FoodAmount } from '@/lib/foodText';
+import { uid } from '@/lib/format';
 import { cleanInbody, INBODY_METRICS } from '@/lib/inbody';
+import { mealByHour } from '@/lib/mealWords';
+import { VITAL_LIMITS } from '@/lib/quickLog';
 import { store } from '@/lib/storage';
 import { supabase } from '@/lib/supabase';
 import { kindOf } from '@/lib/stats';
-import type { AppData, Exercise, ExercisePlan, Food, Template } from '@/types';
+import type { AppData, Exercise, ExercisePlan, Food, RecoveryMetric, Template } from '@/types';
 import { useData } from './data';
 
 export interface Advice {
@@ -33,6 +38,29 @@ export interface MealIdea {
 /** Món chưa có trong kho, dinh dưỡng do AI ước tính cho đúng lượng đã ăn. */
 export type NewFood = Pick<Food, 'name' | 'gram' | 'kcal' | 'p' | 'c' | 'f' | 'price'>;
 
+type When = { date: string; meal: string };
+/** Số đo tự ghi, hoặc tên nhóm cơ khi là đau mỏi. */
+export interface BodyLog {
+  what: string;
+  value: number;
+  date: string;
+}
+/** Những gì AI đề xuất ghi; chỉ vào nhật ký khi người dùng bấm Ghi. */
+export interface ChatLog {
+  foods: (FoodAmount & When)[];
+  newFoods: (NewFood & When)[];
+  body: BodyLog[];
+}
+export interface ChatTurn {
+  /** Hội thoại lưu từ bản app cũ thì không có. */
+  id?: string;
+  question: string;
+  answer: string;
+  log?: ChatLog;
+  /** Đề xuất đã được ghi vào nhật ký. */
+  saved?: boolean;
+}
+
 export type AdviceTopic = 'insights' | 'recovery' | 'sleep' | 'analytics' | 'supplements';
 type Topic = AdviceTopic | 'meals';
 
@@ -45,7 +73,7 @@ interface Saved<T> {
 interface SavedAi {
   advice: Partial<Record<AdviceTopic, Saved<Advice>>>;
   meals: Saved<MealIdea[]> | null;
-  chat: { question: string; answer: string }[];
+  chat: ChatTurn[];
 }
 interface AiState extends SavedAi {
   busy: Partial<Record<Topic | 'chat', boolean>>;
@@ -167,6 +195,47 @@ export const readNewFoods = (v: unknown): NewFood[] =>
       price: Math.round(positive(x.price)),
     }))
     .filter((x) => x.name && x.gram > 0);
+
+const DAYS_BACK = 14;
+/** Ngày AI hiểu được từ câu; sai định dạng, ở tương lai hoặc quá xa thì coi là hôm nay. */
+function readDay(v: unknown) {
+  const now = today();
+  const day = text(v);
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= now && day >= shiftDate(now, -DAYS_BACK)
+    ? day
+    : now;
+}
+const isVital = (what: string): what is RecoveryMetric => Object.hasOwn(VITAL_LIMITS, what);
+
+/** Phần AI đề xuất ghi, đã bỏ món lạ và số vô lý; undefined khi không có gì để ghi. */
+export function readChatLog(v: unknown, foods: Food[]): ChatLog | undefined {
+  const [raw = {}] = rows([v]);
+  const when = (x: Json): When => {
+    const meal = text(x.meal);
+    return { date: readDay(x.date), meal: MEAL_TYPES.includes(meal) ? meal : mealByHour() };
+  };
+  const log: ChatLog = {
+    foods: rows(raw.foods).flatMap((x) =>
+      readItems([x], foods).map((item) => ({ ...item, ...when(x) })),
+    ),
+    newFoods: rows(raw.newFoods).flatMap((x) =>
+      readNewFoods([x])
+        .filter((item) => item.gram <= 5000)
+        .map((item) => ({ ...item, ...when(x) })),
+    ),
+    body: rows(raw.body).flatMap((x): BodyLog[] => {
+      const what = text(x.what);
+      if (typeof x.value !== 'number' || !(isVital(what) || MUSCLE_GROUPS.includes(what)))
+        return [];
+      const [min, max] = VITAL_LIMITS[isVital(what) ? what : 'soreness'];
+      if (!(x.value >= min && x.value <= max)) return [];
+      const exact = what === 'weight' || what === 'sleep';
+      const value = exact ? Math.round(x.value * 100) / 100 : Math.round(x.value);
+      return [{ what, value, date: readDay(x.date) }];
+    }),
+  };
+  return log.foods.length || log.newFoods.length || log.body.length ? log : undefined;
+}
 
 export function readAdvice(raw: Json): Advice {
   const advice = {
@@ -426,26 +495,91 @@ ${exerciseList(data)}`,
 const CHAT_MEMORY = 3;
 const CHAT_KEEP = 10;
 
+const MEAL_FIELDS = { meal: { type: 'string', enum: MEAL_TYPES }, date: str };
+const CHAT_SCHEMA = object({
+  answer: str,
+  fixesLast: { type: 'boolean' },
+  log: object({
+    foods: list(object({ food: str, grams: number, ...MEAL_FIELDS })),
+    newFoods: list(
+      object({
+        name: str,
+        grams: number,
+        kcal: number,
+        protein: number,
+        carbs: number,
+        fat: number,
+        price: number,
+        ...MEAL_FIELDS,
+      }),
+    ),
+    body: list(
+      object({
+        what: { type: 'string', enum: [...Object.keys(VITAL_LIMITS), ...MUSCLE_GROUPS] },
+        value: number,
+        date: str,
+      }),
+    ),
+  }),
+});
+
+const CHAT_TASK = `Trả lời câu hỏi của người dùng về việc tập, ăn và phục hồi của họ, tối đa 150 từ. Câu hỏi ngoài các chủ đề này thì từ chối nhẹ nhàng trong 1 câu.
+
+Người dùng cũng có thể kể để bạn ghi hộ vào nhật ký. Khi đó điền log; app hiện log kèm nút Ghi để họ tự bấm.
+- Chỉ điền những gì họ nói là đã ăn, đã uống hoặc đã đo. Câu hỏi, dự định, ví dụ hay gợi ý của bạn thì để ba danh sách rỗng.
+- foods: món có trong kho, food là mã lấy đúng từ kho, grams là tổng số gram đã ăn. Không nói lượng thì dùng một đơn vị. newFoods: món không có món tương đương trong kho, ước tính grams, kcal, protein, carbs, fat và price (VNĐ) cho đúng lượng đã ăn. Mỗi món chỉ nằm ở một danh sách.
+- meal: bữa họ nói, ăn chiều hoặc khuya là Bữa phụ; không nói thì đoán theo giờ hiện tại. date: YYYY-MM-DD, "hôm qua" và "tối qua" là ngày hôm trước.
+- body: weight (kg), sleep (số giờ, date là ngày thức dậy), energy và soreness (0 đến 10, soreness là mỏi toàn thân), hoặc tên nhóm cơ kèm mức đau mỏi 0 đến 10. Chỉ ghi khi họ nói rõ con số; nói chung chung như "mỏi đùi", "mỏi tay" thì hỏi lại nhóm cơ nào.
+- Buổi tập thì không ghi được ở đây: chỉ họ tới Tập luyện, nút Ghi bằng chữ.
+- Trong answer không nói là đã ghi. Chỉ cần một câu ngắn kèm lời nhắc xem lại rồi bấm Ghi. Nếu họ hỏi thêm thì trả lời luôn, coi như đã ăn các món trong log.
+- fixesLast: true khi họ sửa hoặc rút lại đề xuất ngay trước đó mà chưa bấm Ghi. Khi đó log là bản đầy đủ sau khi sửa và app bỏ bản cũ. Còn lại là false.
+- Đề xuất trước đó đã được ghi rồi thì không đề xuất lại; họ muốn sửa thì chỉ họ sửa ở trang Dinh dưỡng hoặc Phục hồi.`;
+
+const logState = ({ log, saved }: ChatTurn) =>
+  !log ? 'không có đề xuất' : saved ? 'đã ghi' : 'chưa bấm Ghi';
+
 export async function askCoach(question: string) {
   if (useAi.getState().busy.chat) return;
   setBusy('chat', true);
   useAi.setState({ asking: question });
   try {
-    const history = useAi
-      .getState()
-      .chat.slice(-CHAT_MEMORY)
-      .flatMap((x): Message[] => [
-        { role: 'user', content: x.question },
-        { role: 'assistant', content: JSON.stringify({ answer: x.answer }) },
-      ]);
+    const data = useData.getState();
+    const recent = useAi.getState().chat.slice(-CHAT_MEMORY);
+    const history = recent.flatMap((x): Message[] => [
+      { role: 'user', content: x.question },
+      {
+        role: 'assistant',
+        content: JSON.stringify({
+          answer: x.answer,
+          fixesLast: false,
+          log: x.log ?? { foods: [], newFoods: [], body: [] },
+        }),
+      },
+    ]);
     const raw = await ask(
-      `Trả lời câu hỏi của người dùng về việc tập, ăn và phục hồi của họ, tối đa 150 từ. Câu hỏi ngoài các chủ đề này thì từ chối nhẹ nhàng trong 1 câu.\n\nDữ liệu: ${JSON.stringify(insightsContext(useData.getState()))}`,
+      `${CHAT_TASK}
+
+Bây giờ là ${clockOf(Date.now())} ngày ${today()}. Các đề xuất trong hội thoại, theo thứ tự: ${recent.map(logState).join('; ') || 'chưa có'}.
+
+Kho món (mã | tên | đơn vị):
+${foodNames(data)}
+
+Dữ liệu: ${JSON.stringify(insightsContext(data))}`,
       [...history, { role: 'user', content: question }],
-      object({ answer: str }),
+      CHAT_SCHEMA,
     );
     const answer = text(raw.answer);
     if (!answer) throw new Error('AI trả về rỗng');
-    useAi.setState((s) => ({ chat: [...s.chat, { question, answer }].slice(-CHAT_KEEP) }));
+    const log = readChatLog(raw.log, data.foods);
+    const turn: ChatTurn = { id: uid(), question, answer, ...(log && { log }) };
+    // Bản sửa thay cho đề xuất chưa ghi ngay trước đó, để không bấm Ghi trùng cả hai.
+    const fixed = raw.fixesLast === true ? useAi.getState().chat.at(-1) : undefined;
+    useAi.setState((s) => ({
+      chat: [
+        ...s.chat.map((x) => (x === fixed && !x.saved ? { ...x, log: undefined } : x)),
+        turn,
+      ].slice(-CHAT_KEEP),
+    }));
   } finally {
     setBusy('chat', false);
     useAi.setState({ asking: '' });

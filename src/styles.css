@@ -2089,6 +2089,40 @@ tr:last-child td {
   gap: 8px;
 }
 
+/* Đề xuất ghi nhật ký trong hội thoại */
+.chat-log {
+  margin-top: 8px;
+  padding: 4px 4px 12px 14px;
+  border-radius: 8px;
+  background: var(--btn);
+}
+.chat-log ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chat-log li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 6px 0;
+}
+.chat-log li + li {
+  border-top: 1px solid var(--line);
+}
+.chat-log small {
+  display: block;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.chat-log .actions {
+  margin-top: 6px;
+}
+.chat-log .icon-button {
+  flex: none;
+}
+
 /* Nút chat nổi, nằm trên thanh giờ nghỉ khi thanh đó đang hiện */
 .chat-button {
   position: fixed;

@@ -16,6 +16,7 @@ import { useData } from '@/store/data';
 import { useSync } from '@/store/sync';
 import { openModal, setUi, toast, useUi } from '@/store/ui';
 import { MealForm } from '@/features/nutrition/forms';
+import { ChatLogCard } from './ChatLogCard';
 
 const timeLabel = (at: number) =>
   new Date(at).toLocaleString('vi-VN', {
@@ -200,7 +201,7 @@ export function CoachChat() {
     // Chỉ khung chat nổi có vùng cuộn riêng; ở trang Nhận xét dòng này không làm gì.
     const list = listRef.current;
     if (list) list.scrollTop = list.scrollHeight;
-  }, [chat, asking]);
+  }, [chat.length, asking]);
 
   const send = async (value: string) => {
     const text = value.trim();
@@ -218,9 +219,10 @@ export function CoachChat() {
     <>
       <div className="ai-chat" aria-live="polite" ref={listRef}>
         {chat.map((x, i) => (
-          <div key={i}>
+          <div key={x.id ?? i}>
             <b>{x.question}</b>
             <p>{x.answer}</p>
+            <ChatLogCard turn={x} />
           </div>
         ))}
         {busy && (
@@ -247,8 +249,8 @@ export function CoachChat() {
         }}
       >
         <input
-          aria-label="Câu hỏi cho AI"
-          placeholder="Hỏi về việc tập, ăn, phục hồi"
+          aria-label="Hỏi AI hoặc kể để ghi nhật ký"
+          placeholder="Hỏi, hoặc kể: trưa ăn phở bò"
           autoComplete="off"
           enterKeyHint="send"
           maxLength={500}
@@ -289,8 +291,8 @@ export function AiSettingsCard() {
       </Button>
       <p className="footnote">
         Khi hỏi, app gửi phần nhật ký liên quan (tập, ghi chú, ăn, cân nặng, số đo, InBody, giấc
-        ngủ, nhịp tim, supplement) hoặc ảnh bạn chọn tới nhà cung cấp AI bạn đã chọn. Tên và email
-        không được gửi kèm, trừ khi chính ảnh bạn chọn có in tên.
+        ngủ, nhịp tim, supplement), tên các món trong kho hoặc ảnh bạn chọn tới nhà cung cấp AI bạn
+        đã chọn. Tên và email không được gửi kèm, trừ khi chính ảnh bạn chọn có in tên.
       </p>
     </AiCard>
   );
