@@ -6,6 +6,7 @@ import { servingText } from './foodText';
 import { fmt, money } from './format';
 import { dayNumber, mean, median, slope, sum } from './math';
 import { bedtime, hoursLabel, SLEEP_TARGET } from './readiness';
+import { closestInWeek, MIN_SESSIONS, sorenessPattern } from './soreness';
 import {
   byDateAsc,
   completedSets,
@@ -674,6 +675,45 @@ function sleepEffectFinding(data: AppData, date: string): Finding[] {
   ];
 }
 
+const dayText = (day: number) => WEEKDAYS.find(([d]) => d === day)![1];
+
+/** Lịch tập nhóm cơ sớm hơn mức nó kịp hồi, và bài hay làm mỏi lâu. */
+function sorenessFindings(data: AppData, date: string): Finding[] {
+  const { muscles, exercises } = sorenessPattern(data, date);
+  const found: Finding[] = [];
+  for (const m of muscles) {
+    const close = closestInWeek(data, m.group);
+    if (!close || close.gap >= m.restDays) continue;
+    found.push({
+      id: `rest-${m.group}`,
+      area: 'Phục hồi',
+      tone: 'act',
+      title: `Lịch cho ${m.group.toLowerCase()} nghỉ chưa đủ`,
+      evidence: `${m.sessions} buổi gần đây, ${m.group.toLowerCase()} thường ${m.atLeast ? 'cần ít nhất' : 'cần khoảng'} ${m.restDays} ngày mới hết đau. Lịch đang xếp ${dayText(close.from)} rồi ${dayText(close.to)}, cách ${close.gap} ngày.`,
+      action: `Dời một trong hai buổi để cách nhau ${m.restDays} ngày, hoặc bớt 1 đến 2 set ${m.group.toLowerCase()} ở buổi đầu.`,
+      weight: 63,
+      link: '/recovery',
+    });
+    // Nhóm hồi lâu nhất là đủ để sửa lịch, kể thêm chỉ rối.
+    break;
+  }
+  const [worst] = exercises;
+  if (worst) {
+    const name = names(worst.exercises.map((e) => e.name));
+    found.push({
+      id: 'sore-exercise',
+      area: 'Phục hồi',
+      tone: 'note',
+      title: `${name} hay làm ${worst.group.toLowerCase()} mỏi lâu`,
+      evidence: `Có bài này thì đau trung bình ${fmt(worst.withDays, 1)} ngày, không có thì ${fmt(worst.withoutDays, 1)} ngày, tính trên ${worst.sessions} buổi có bài. Đây là mối liên hệ, chưa chắc là nguyên nhân.`,
+      action: 'Xếp bài này trước ngày nghỉ, hoặc bớt 1 set rồi xem có đỡ mỏi không.',
+      weight: 57,
+      link: '/recovery',
+    });
+  }
+  return found;
+}
+
 // --- Thành phần cơ thể ---
 
 function inbodyFinding(data: AppData): Finding[] {
@@ -771,6 +811,12 @@ function gapsOf(data: AppData, all: Lift[], date: string): Gap[] {
       unlocks: 'thiếu ngủ bao nhiêu, nên đi ngủ lúc nào',
       link: '/recovery/sleep',
     });
+  if (sessions && !sorenessPattern(data, date).muscles.length)
+    gaps.push({
+      need: `Chấm đau mỏi nhóm cơ vào các hôm sau khi tập, đủ ${MIN_SESSIONS} buổi`,
+      unlocks: 'mỗi nhóm cơ cần nghỉ mấy ngày, bài nào làm mỏi lâu',
+      link: '/recovery',
+    });
   return gaps;
 }
 
@@ -789,6 +835,7 @@ export function insightsOf(data: AppData, date = today()) {
     ...sleepFindings(data, date),
     ...heartFinding(data, date),
     ...sleepEffectFinding(data, date),
+    ...sorenessFindings(data, date),
     ...inbodyFinding(data),
   ].sort((a, b) => b.weight - a.weight);
   return {

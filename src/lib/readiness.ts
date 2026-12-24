@@ -159,7 +159,7 @@ const sorenessFactor = (value: number): Factor => ({
 /** Tên gọi của mức đau mỏi chung, đứng cạnh tên các nhóm cơ. */
 export const WHOLE_BODY = 'Toàn thân';
 /** Từ mức "Đau vừa" thì coi là cơ chưa hồi phục. */
-const SORE_FROM = 5;
+export const SORE_FROM = 5;
 
 /** Các nhóm cơ đã chấm, đau nhất trước. */
 const ratedMuscles = (entry: Pick<RecoveryEntry, 'soreMuscles'> | undefined) =>

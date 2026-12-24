@@ -10,6 +10,7 @@ import { CheckIn } from './CheckIn';
 import { DayLog } from './DayLog';
 import { ReadinessCard } from './ReadinessCard';
 import { weekAverage } from './series';
+import { SorenessCard } from './SorenessCard';
 
 /** Trung bình của các ngày có số, "—" khi chưa có ngày nào. */
 const averageOf = (values: number[]) => (values.length ? fmt(mean(values)) : '—');
@@ -47,6 +48,7 @@ export function DiaryView() {
           />
         </div>
       </Card>
+      <SorenessCard />
       <DayLog />
     </>
   );

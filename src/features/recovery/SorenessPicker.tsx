@@ -4,6 +4,7 @@ import { Icon } from '@/components/Icon';
 import { MUSCLE_GROUPS, SORENESS_LEVELS } from '@/data/constants';
 import { today } from '@/lib/date';
 import { trainedMuscles, WHOLE_BODY } from '@/lib/readiness';
+import { stillSore } from '@/lib/soreness';
 import { useData } from '@/store/data';
 import type { RecoveryEntry } from '@/types';
 
@@ -23,6 +24,7 @@ interface SorenessPickerProps extends Soreness {
 export function SorenessPicker({ date, soreness, soreMuscles, onChange }: SorenessPickerProps) {
   const workouts = useData((d) => d.workouts);
   const exercises = useData((d) => d.exercises);
+  const recovery = useData((d) => d.recovery);
   const trained = trainedMuscles({ workouts, exercises }, date);
   const [group, setGroup] = useState<string | undefined>(trained[0]?.group);
   const [all, setAll] = useState(!trained.length);
@@ -36,7 +38,9 @@ export function SorenessPicker({ date, soreness, soreMuscles, onChange }: Sorene
   };
 
   const when = date === today() ? WHEN : WHEN_PAST;
-  const recent = trained.map((x) => x.group);
+  // Còn đau từ lần chấm trước thì hỏi tiếp, để biết nhóm đó mấy ngày mới hết.
+  const still = stillSore(recovery, date).filter((x) => !trained.some((t) => t.group === x.group));
+  const recent = [...trained, ...still].map((x) => x.group);
   const others = [...MUSCLE_GROUPS, WHOLE_BODY].filter((x) => !recent.includes(x));
   const shown = [
     ...recent,
@@ -53,8 +57,13 @@ export function SorenessPicker({ date, soreness, soreMuscles, onChange }: Sorene
         {shown.map((name) => {
           const score = valueOf(name);
           const ago = trained.find((x) => x.group === name)?.ago;
+          const before = still.find((x) => x.group === name);
           const note =
-            score !== undefined ? `${score}/10` : ago !== undefined && `tập ${when[ago]}`;
+            score !== undefined
+              ? `${score}/10`
+              : ago !== undefined
+                ? `tập ${when[ago]}`
+                : before && `${when[before.ago]} ${before.score}/10`;
           return (
             <button
               key={name}

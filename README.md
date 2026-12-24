@@ -79,6 +79,7 @@ Thêm được `rir 1`, `khởi động`, `hôm qua` và dòng `Buổi Pull` đ�
 Tính ngay trên máy theo quy tắc cố định, không cần đăng nhập hay AI. Thiếu dữ liệu thì app nói thiếu gì, không đoán.
 
 - **Mức phục hồi** (`src/lib/readiness.ts`): từ giờ ngủ, giai đoạn ngủ và nhịp tim khi ngủ so với mức thường ngày của chính bạn. Tự chấm năng lượng, đau mỏi là không bắt buộc. Đau mỏi chấm theo từng nhóm cơ (`soreMuscles`): nhóm từ 5/10 trở lên thì app gợi ý buổi tránh nhóm đó, không trừ điểm phục hồi chung; chỉ mức "Toàn thân" mới trừ.
+- **Đau mỏi sau tập** (`src/lib/soreness.ts`): nối điểm đau mỏi các ngày sau với buổi tập trước đó. Đủ 3 buổi có chấm thì biết nhóm cơ đó nên tập lại sau mấy ngày; đủ 3 buổi có và 3 buổi không có một bài thì biết bài đó có làm mỏi lâu hơn không.
 - **Tiền ăn** (`src/lib/foodCost.ts`): tiền ăn thật theo nhật ký, cách bù đạm rẻ nhất, món nên đổi. Giá có sẵn chỉ là ước tính; bấm nút sửa cạnh món để nhập giá đã mua.
 - **Nhận xét** (`src/lib/insights.ts`): tiến bộ từng bài, số set mỗi nhóm cơ, đạm, cân nặng so với mục đích, giấc ngủ, InBody. Muốn đổi ngưỡng thì sửa trong file này.
 

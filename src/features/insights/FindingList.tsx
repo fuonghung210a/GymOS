@@ -7,6 +7,7 @@ const PLACES: Record<string, string> = {
   '/nutrition': 'Mở nhật ký ăn',
   '/economics': 'Xem cách bù rẻ nhất',
   '/settings': 'Mở Cài đặt',
+  '/recovery': 'Xem đau mỏi',
   '/recovery/sleep': 'Xem giấc ngủ',
   '/recovery/heart': 'Xem nhịp tim',
   '/recovery/body': 'Xem cân nặng, InBody',
