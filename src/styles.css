@@ -2244,6 +2244,13 @@ body:has(.rest-bar) .chat-button {
 .steps li::marker {
   color: var(--muted);
 }
+.broken-data {
+  max-width: 760px;
+  margin-inline: auto;
+}
+.broken-data .actions {
+  margin-top: 20px;
+}
 .factors {
   margin: -8px 0 0;
 }

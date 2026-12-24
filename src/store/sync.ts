@@ -28,7 +28,7 @@ interface SyncMeta {
   dirty: boolean;
 }
 
-const META_KEY = 'gymos-sync';
+export const META_KEY = 'gymos-sync';
 const TABLE = 'gymos_data';
 const PUSH_DELAY = 1500;
 

@@ -31,13 +31,18 @@ export function parseBackup(text: string): AppData {
   return upgradeData({ ...x, demo: Boolean(x.demo), draft: x.draft ?? null });
 }
 
-export function downloadBackup(data: AppData) {
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
-  );
+/** Dữ liệu đủ các phần để app chạy được; lỏng hơn parseBackup, chỉ dùng cho bản lưu trên máy. */
+export const isUsable = (data: AppData) =>
+  LISTS.every((k) => Array.isArray(data[k])) && typeof data.goals === 'object' && !!data.goals;
+
+export const downloadBackup = (data: AppData) =>
+  downloadText(JSON.stringify(data, null, 2), `gymos-backup-${today()}.json`);
+
+export function downloadText(text: string, name: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = `gymos-backup-${today()}.json`;
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

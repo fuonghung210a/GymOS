@@ -3,6 +3,7 @@ import { immer } from 'zustand/middleware/immer';
 import { exerciseCatalog, foodCatalog } from '@/data/catalog';
 import { createInitialData } from '@/data/seed';
 import { upgradeData } from '@/data/upgrade';
+import { isUsable } from '@/lib/backup';
 import { today } from '@/lib/date';
 import { parseNum, uid } from '@/lib/format';
 import { warmupSets } from '@/lib/coach';
@@ -25,17 +26,29 @@ export const STORAGE_KEY = 'gymos-v1';
 /** Máy này đã có dữ liệu từ lần mở trước. */
 export const hadSavedData = localStorage.getItem(STORAGE_KEY) !== null;
 
+/**
+ * Nguyên văn bản lưu mà app không đọc được, null là bình thường. Khi có thì app chỉ hiện trang báo
+ * lỗi (BrokenData) và không ghi gì, để bản lưu còn nguyên cho tới khi người dùng quyết định.
+ */
+export let unreadable: string | null = null;
+
 function load(): AppData {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (raw === null) return createInitialData();
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
-    if (saved?.version === 1) return upgradeData(saved);
-  } catch {
-    // Dữ liệu hỏng: dùng dữ liệu khởi tạo.
+    const saved = JSON.parse(raw);
+    const data = saved?.version === 1 && upgradeData(saved);
+    if (data && isUsable(data)) return data;
+  } catch (error) {
+    console.error('Không đọc được dữ liệu đã lưu', error);
   }
+  unreadable = raw;
   return createInitialData();
 }
 
-const persist = (data: AppData) => localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+const persist = (data: AppData) => {
+  if (unreadable === null) localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+};
 
 export const useData = create<AppData>()(immer(load));
 persist(useData.getState());
