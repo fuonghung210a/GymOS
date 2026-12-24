@@ -198,6 +198,14 @@ export function logMeal(
   return ids;
 }
 
+/** Ghi các món đã có sẵn ngày và bữa riêng. Trả về hàm hoàn tác. */
+export function logFoods(items: (FoodAmount & { date: string; meal: string })[]) {
+  const ids = items.flatMap(({ date, meal, food, grams }) =>
+    logMeal(date, meal, [{ food, grams }]),
+  );
+  return () => ids.forEach((id) => void removeMeal(id));
+}
+
 /** Đổi lượng của một mục đã ghi, giữ nguyên vị trí và tính lại kho. */
 export const setMealGrams = (id: string, grams: number) =>
   update((d) => {

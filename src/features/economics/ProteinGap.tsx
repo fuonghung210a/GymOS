@@ -1,5 +1,5 @@
 import { Button, Card } from '@/components/ui';
-import { mealByHour } from '@/features/nutrition/forms';
+import { mealByHour } from '@/lib/mealWords';
 import { today } from '@/lib/date';
 import { leftToday, proteinOptions, type ProteinOption } from '@/lib/foodCost';
 import { servingText } from '@/lib/foodText';

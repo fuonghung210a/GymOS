@@ -1187,6 +1187,14 @@ input::-webkit-inner-spin-button {
   border-color: transparent;
   color: var(--muted);
 }
+.quick-when {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.quick-when b {
+  color: var(--text);
+}
 .quick-read {
   display: flex;
   flex-wrap: wrap;

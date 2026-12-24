@@ -1,15 +1,21 @@
 import type { Food, Meal, RecoveryMetric, RecoveryValues } from '@/types';
 import { parseAmount, parseFoods, splitFoods, type FoodAmount } from './foodText';
+import { readMealParts, writeMealPart, type MealPart } from './mealWords';
 import { WHOLE_BODY } from './readiness';
 import { normalize } from './search';
 
+/** Bữa và ngày chỉ có khi câu nói rõ. */
+export type QuickFood = FoodAmount & Pick<MealPart, 'meal' | 'ago'>;
+
 export interface QuickEntry {
-  foods: FoodAmount[];
+  foods: QuickFood[];
   vitals: RecoveryValues;
+  /** Cân nặng, năng lượng, đau mỏi là của hôm qua (1) hay của ngày đang ghi (0). */
+  vitalsAgo: number;
   /** Phần không hiểu: món chưa có trong kho hoặc số ngoài khoảng hợp lệ. */
   unknown: string[];
-  /** Phần còn lại sau khi tách cân nặng, giấc ngủ... */
-  foodText: string;
+  /** Từng món đã tách bữa và lời dẫn, sau khi bỏ cân nặng, giấc ngủ... */
+  parts: MealPart[];
 }
 
 const WORDS: Record<string, RecoveryMetric> = {
@@ -113,7 +119,7 @@ export function parseQuick(text: string, foods: Food[], usage?: Map<string, numb
   }
   foodText += chars.slice(from).join('');
 
-  const parts = splitFoods(foodText).filter((part) => {
+  const pieces = splitFoods(foodText).filter((part) => {
     // "72,4kg" đứng một mình là cân nặng.
     const { query, quantity } = parseAmount(part);
     const weight = quantity !== null && !query && /kg$/i.test(part) ? quantity / 1000 : 0;
@@ -121,12 +127,21 @@ export function parseQuick(text: string, foods: Food[], usage?: Map<string, numb
     vitals.weight = weight;
     return false;
   });
-  const parsed = parseFoods(parts.join('; '), foods, usage);
+  const parts = readMealParts(pieces);
+  const read: QuickFood[] = [];
+  const missed: string[] = [];
+  for (const { text: name, ...when } of parts) {
+    const { items } = parseFoods(name, foods, usage);
+    if (items.length) read.push(...items.map((x) => ({ ...x, ...when })));
+    else missed.push(writeMealPart({ text: name, ...when }));
+  }
   return {
-    foods: parsed.items,
+    foods: read,
     vitals,
-    unknown: [...parsed.unknown, ...unknown],
-    foodText: parts.join(', '),
+    // "Hôm qua ngủ 7 tiếng" thường là đêm vừa rồi, tức giấc ngủ của hôm nay.
+    vitalsAgo: /^\s*hom qua(?!\S)/.test(plain) && vitals.sleep === undefined ? 1 : 0,
+    unknown: [...missed, ...unknown],
+    parts,
   };
 }
 

@@ -7,7 +7,7 @@ export interface FoodAmount {
   grams: number;
 }
 
-const UNIT_WORDS = new Set(
+export const UNIT_WORDS = new Set(
   'qua trai bat to chen dia coc ly hop mieng lat o cai goi hu muong thia scoop serving phan suat cu bap lon vien cay la bia cuon mui hat thanh'.split(
     ' ',
   ),
@@ -58,7 +58,7 @@ export const gramsFor = (food: Food, quantity: number | null, metric: boolean) =
 /** Tách câu nhiều món. Dấu phẩy giữa hai chữ số ("1,5") là phần thập phân. */
 export const splitFoods = (text: string) =>
   text
-    .split(/(?<!\d),|,(?!\d)|[;+\n]|\s+và\s+/i)
+    .split(/(?<!\d),|,(?!\d)|[;+\n]|\s+(?:và|với)\s+/i)
     .map((x) => x.trim())
     .filter(Boolean);
 

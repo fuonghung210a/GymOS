@@ -3,17 +3,18 @@ import { Modal } from '@/components/form';
 import { Icon } from '@/components/Icon';
 import { Button, Tabs } from '@/components/ui';
 import { MEAL_TYPES } from '@/data/constants';
-import { FoodForm, mealByHour, MealForm } from '@/features/nutrition/forms';
+import { FoodForm, MealForm } from '@/features/nutrition/forms';
 import { openWorkoutText } from '@/features/training/WorkoutTextForm';
 import { shiftDate } from '@/lib/date';
-import { amountLabel, gramsFor, parseAmount, splitFoods, type FoodAmount } from '@/lib/foodText';
+import { amountLabel, gramsFor, parseAmount } from '@/lib/foodText';
 import { fmt } from '@/lib/format';
-import { frequentFoods, parseQuick } from '@/lib/quickLog';
+import { mealByHour, type MealPart } from '@/lib/mealWords';
+import { frequentFoods, parseQuick, type QuickFood } from '@/lib/quickLog';
 import { sorenessText } from '@/lib/readiness';
 import { search } from '@/lib/search';
 import { countUsage, findFood, nutrientsOf, setLabel } from '@/lib/stats';
 import { exerciseUsage, looksLikeWorkout, parseWorkout } from '@/lib/workoutText';
-import { logMeal, logRecovery, removeMeal, useData } from '@/store/data';
+import { logFoods, logRecovery, useData } from '@/store/data';
 import { openModal, setUi, toast, useUi } from '@/store/ui';
 import type { Food, RecoveryMetric } from '@/types';
 
@@ -43,6 +44,7 @@ export function QuickLog({ date, focus }: { date: string; focus?: boolean }) {
   const workouts = useData((d) => d.workouts);
   const pickedMeal = useUi((s) => s.quickMeal);
   const meal = pickedMeal || mealByHour();
+  const day = useUi((s) => s.day);
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
   const [active, setActive] = useState(0);
@@ -65,40 +67,52 @@ export function QuickLog({ date, focus }: { date: string; focus?: boolean }) {
   );
   const { soreMuscles } = entry.vitals;
   if (soreMuscles) vitals.push(`Đau mỏi ${sorenessText({ soreMuscles }).toLowerCase()}`);
+  if (vitals.length && entry.vitalsAgo) vitals[0] = `Hôm qua: ${vitals[0]}`;
   // Chỉ một món thì cho chọn trong các món gần giống; nhiều món thì đọc cả câu.
-  const single = !vitals.length && splitFoods(entry.foodText).length === 1;
-  const { query, quantity, metric } = parseAmount(entry.foodText);
+  const single = !vitals.length && entry.parts.length === 1;
+  const { text: name = '', ...when }: Partial<MealPart> = single ? entry.parts[0] : {};
+  const { query, quantity, metric } = parseAmount(name);
   const matches =
     single && query
       ? search(foods, query, (f) => f.category ?? '', usage)
           .slice(0, 5)
-          .map((food) => ({ food: food.id, grams: gramsFor(food, quantity, metric) }))
+          .map((food) => ({ food: food.id, grams: gramsFor(food, quantity, metric), ...when }))
       : [];
   const selected = Math.min(active, matches.length - 1);
 
-  const describe = (x: FoodAmount) => {
+  const dayOf = (ago = 0) => (ago ? shiftDate(day, -ago) : date);
+  /** "Trưa, hôm qua"; rỗng khi câu không nói bữa hay ngày nào khác. */
+  const whenText = ({ meal: said, ago }: Pick<QuickFood, 'meal' | 'ago'>) =>
+    [said ?? (ago && meal), ago && 'hôm qua'].filter(Boolean).join(', ');
+
+  const describe = (x: QuickFood) => {
     const food = findFood(allFoods, x.food);
-    return `${shortName(food)} ${shortAmount(food, x.grams)}`;
+    const said = whenText(x);
+    return `${said && `${said}: `}${shortName(food)} ${shortAmount(food, x.grams)}`;
   };
 
   /** Chấm thêm một nhóm cơ thì giữ các nhóm đã chấm trong ngày. */
-  const vitalsToSave = () => {
-    const before = useData.getState().recovery.find((x) => x.date === date)?.soreMuscles;
+  const vitalsToSave = (on: string) => {
+    const before = useData.getState().recovery.find((x) => x.date === on)?.soreMuscles;
     return soreMuscles
       ? { ...entry.vitals, soreMuscles: { ...before, ...soreMuscles } }
       : entry.vitals;
   };
 
-  const save = (items: FoodAmount[], withVitals = false) => {
+  const save = (items: QuickFood[], withVitals = false) => {
     if (!items.length && !(withVitals && vitals.length)) return;
-    const ids = logMeal(date, meal, items);
-    const undoVitals = withVitals && vitals.length ? logRecovery(date, vitalsToSave()) : null;
+    const undoFoods = logFoods(
+      items.map((x) => ({ ...x, date: dayOf(x.ago), meal: x.meal ?? meal })),
+    );
+    const vitalsDay = dayOf(entry.vitalsAgo);
+    const undoVitals =
+      withVitals && vitals.length ? logRecovery(vitalsDay, vitalsToSave(vitalsDay)) : null;
     const said = [
       items.length === 1 ? describe(items[0]) : items.length > 1 && `${items.length} món`,
       ...(withVitals ? vitals : []),
     ].filter(Boolean);
     toast(`Đã ghi ${said.join(' · ')}`, () => {
-      ids.forEach(removeMeal);
+      undoFoods();
       undoVitals?.();
     });
     setActive(0);
@@ -174,7 +188,13 @@ export function QuickLog({ date, focus }: { date: string; focus?: boolean }) {
         </ul>
       )}
 
-      {!lifts.length && !(typing && !entry.foodText) && (
+      {single && whenText(when) && (
+        <p className="quick-when">
+          Ghi vào <b>{whenText(when)}</b>
+        </p>
+      )}
+      {/* Câu đã nói rõ bữa của mọi món thì nút chọn bữa không còn tác dụng. */}
+      {!lifts.length && !(typing && entry.parts.every((x) => x.meal)) && (
         <Tabs
           options={MEAL_OPTIONS}
           value={meal}

@@ -15,6 +15,7 @@ import {
   type FoodAmount,
 } from '@/lib/foodText';
 import { fmt, money, num, uid } from '@/lib/format';
+import { mealByHour } from '@/lib/mealWords';
 import { shrinkPhoto } from '@/lib/photo';
 import { search } from '@/lib/search';
 import { countUsage, findFood, nutrientsOf } from '@/lib/stats';
@@ -43,14 +44,6 @@ function toRow(foods: Food[], { food: id, grams }: FoodAmount): Row {
     amount: String(Math.round((byUnit ? units : grams) * 100) / 100),
   };
 }
-
-export const mealByHour = () => {
-  const hour = new Date().getHours();
-  if (hour >= 4 && hour < 10) return 'Sáng';
-  if (hour >= 10 && hour < 14) return 'Trưa';
-  if (hour >= 17 && hour < 21) return 'Tối';
-  return 'Bữa phụ';
-};
 
 interface FoodSearchProps {
   onAdd: (items: FoodAmount[]) => void;

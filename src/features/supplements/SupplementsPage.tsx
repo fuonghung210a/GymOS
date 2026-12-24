@@ -5,7 +5,7 @@ import { fmt, money, num } from '@/lib/format';
 import { portionGrams } from '@/lib/foodText';
 import { today } from '@/lib/date';
 import { nutrientsOf } from '@/lib/stats';
-import { mealByHour } from '@/features/nutrition/forms';
+import { mealByHour } from '@/lib/mealWords';
 import { logMeal, removeItem, removeMeal, saveItem, update, useData } from '@/store/data';
 import { closeModal, openModal, toast } from '@/store/ui';
 import type { Supplement } from '@/types';

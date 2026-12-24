@@ -51,13 +51,15 @@ src/
 
 Bấm nút **+** ở thanh dưới (điện thoại) hoặc phím `/` (máy tính), gõ một câu rồi Enter:
 
-| Gõ                       | App ghi                   |
-| ------------------------ | ------------------------- |
-| `3 trứng, 200g cơm`      | Hai món vào bữa đang chọn |
-| `cân 72,4` hoặc `72,4kg` | Cân nặng                  |
-| `ngủ 7h30`               | Giấc ngủ                  |
-| `năng lượng 8, mỏi 3`    | Năng lượng, mỏi toàn thân |
-| `mỏi đùi sau 6, ngực 4`  | Đau mỏi từng nhóm cơ      |
+| Gõ                         | App ghi                   |
+| -------------------------- | ------------------------- |
+| `3 trứng, 200g cơm`        | Hai món vào bữa đang chọn |
+| `trưa ăn phở bò, 1 ly sữa` | Hai món vào bữa trưa      |
+| `tối qua ăn phở bò`        | Bữa tối hôm qua           |
+| `cân 72,4` hoặc `72,4kg`   | Cân nặng                  |
+| `ngủ 7h30`                 | Giấc ngủ                  |
+| `năng lượng 8, mỏi 3`      | Năng lượng, mỏi toàn thân |
+| `mỏi đùi sau 6, ngực 4`    | Đau mỏi từng nhóm cơ      |
 
 Gộp chung một câu cũng được, có dấu hay không dấu đều hiểu. Ghi nhầm thì bấm **Hoàn tác**. Cách đọc câu nằm trong `src/lib/quickLog.ts`.
 
