@@ -14,6 +14,8 @@ interface UiState {
   trainingTab: TrainingTab;
   /** Khoảng thời gian (ngày) ở trang Phân tích. */
   period: number;
+  /** Hôm nay. Đổi ngay khi qua ngày mới, kể cả khi app mở sẵn từ hôm trước. */
+  day: string;
   nutritionDate: string;
   /** Bữa đang chọn ở ô Ghi nhanh; rỗng là tự chọn theo giờ. */
   quickMeal: string;
@@ -34,6 +36,7 @@ export const useUi = create<UiState>()(() => ({
   toastUndo: null,
   trainingTab: 'templates',
   period: 7,
+  day: today(),
   nutritionDate: today(),
   quickMeal: '',
   workoutText: '',
@@ -43,6 +46,21 @@ export const useUi = create<UiState>()(() => ({
 }));
 
 export const setUi = useUi.setState;
+
+/** Qua ngày mới thì đổi `day`; đang xem đúng hôm nay ở trang Dinh dưỡng thì chuyển theo. */
+export function refreshDay() {
+  const now = today();
+  const { day, nutritionDate } = useUi.getState();
+  if (now === day) return;
+  setUi({ day: now, ...(nutritionDate === day && { nutritionDate: now }) });
+}
+
+/** Máy ngủ thì đồng hồ trong trang cũng dừng, nên ngoài hẹn giờ còn xem lại lúc quay về app. */
+export function watchDay() {
+  setInterval(refreshDay, 20_000);
+  document.addEventListener('visibilitychange', refreshDay);
+  for (const event of ['focus', 'pageshow']) window.addEventListener(event, refreshDay);
+}
 
 export const openModal = (modal: ReactNode) => setUi({ modal });
 export const closeModal = () => setUi({ modal: null });

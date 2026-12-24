@@ -192,6 +192,8 @@ function Toast() {
 export function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const modal = useUi((s) => s.modal);
+  // Qua ngày mới thì vẽ lại mọi trang: các trang tự đọc today() lúc vẽ.
+  useUi((s) => s.day);
   const { pathname } = useLocation();
 
   useEffect(() => {

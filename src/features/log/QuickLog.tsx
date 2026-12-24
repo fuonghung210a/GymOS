@@ -5,7 +5,7 @@ import { Button, Tabs } from '@/components/ui';
 import { MEAL_TYPES } from '@/data/constants';
 import { FoodForm, mealByHour, MealForm } from '@/features/nutrition/forms';
 import { openWorkoutText } from '@/features/training/WorkoutTextForm';
-import { shiftDate, today } from '@/lib/date';
+import { shiftDate } from '@/lib/date';
 import { amountLabel, gramsFor, parseAmount, splitFoods, type FoodAmount } from '@/lib/foodText';
 import { fmt } from '@/lib/format';
 import { frequentFoods, parseQuick } from '@/lib/quickLog';
@@ -262,6 +262,13 @@ export function QuickLog({ date, focus }: { date: string; focus?: boolean }) {
   );
 }
 
+/** Đọc ngày từ store, để hộp mở sẵn từ hôm trước vẫn ghi vào hôm nay. */
+const QuickLogModal = () => (
+  <Modal title="Ghi nhanh hôm nay" ownFocus>
+    <QuickLog date={useUi((s) => s.day)} focus />
+  </Modal>
+);
+
 /** Đưa con trỏ về ô Ghi nhanh có sẵn trên trang, không có thì mở hộp Ghi nhanh. */
 export function openQuickLog() {
   const inline = document.getElementById(QUICK_INPUT_ID);
@@ -270,9 +277,5 @@ export function openQuickLog() {
     inline.focus();
     return;
   }
-  openModal(
-    <Modal title="Ghi nhanh hôm nay" ownFocus>
-      <QuickLog date={today()} focus />
-    </Modal>,
-  );
+  openModal(<QuickLogModal />);
 }

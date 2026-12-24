@@ -4,6 +4,7 @@ import { Card, PageHeader } from '@/components/ui';
 import { AdviceCard, CoachCard } from '@/features/ai/AiCards';
 import { insightsOf } from '@/lib/insights';
 import { useData } from '@/store/data';
+import { useUi } from '@/store/ui';
 import { FindingList } from './FindingList';
 import { LiftTable } from './LiftTable';
 import { MuscleRange } from './MuscleRange';
@@ -13,8 +14,9 @@ const TOP = 3;
 
 export function InsightsPage() {
   const data = useData();
+  const day = useUi((s) => s.day);
   const [more, setMore] = useState(false);
-  const { findings, lifts, muscles, gaps } = useMemo(() => insightsOf(data), [data]);
+  const { findings, lifts, muscles, gaps } = useMemo(() => insightsOf(data, day), [data, day]);
   const todo = findings.filter((f) => f.tone === 'act');
   const good = findings.filter((f) => f.tone === 'good');
   const rest = [...todo.slice(TOP), ...findings.filter((f) => f.tone === 'note')];
