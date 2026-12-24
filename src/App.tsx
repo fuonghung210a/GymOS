@@ -7,7 +7,8 @@ import { openQuickLog } from '@/features/log/QuickLog';
 import { StartWorkoutForm } from '@/features/training/forms';
 import { RestBar } from '@/features/training/RestTimer';
 import { isOn, routes, SECTIONS } from '@/routes';
-import { isFinished, useData } from '@/store/data';
+import { downloadBackup } from '@/lib/backup';
+import { isFinished, useData, useSaved } from '@/store/data';
 import { useSync } from '@/store/sync';
 import { setTheme, useTheme } from '@/store/theme';
 import { hideToast, openModal, useUi } from '@/store/ui';
@@ -189,6 +190,26 @@ function Toast() {
   );
 }
 
+/** Bộ nhớ trình duyệt đầy: số mới ghi chỉ còn trong trang đang mở, nên phải báo rõ. */
+function SaveWarning() {
+  const ok = useSaved((s) => s.ok);
+  const synced = useSync((s) => s.status === 'synced');
+  if (ok) return null;
+  return (
+    <div className="banner save-warning" role="alert">
+      <p>
+        <b>Chưa lưu được vào máy này, bộ nhớ trình duyệt đã đầy.</b>{' '}
+        {synced
+          ? 'Thay đổi vẫn được đưa lên server. Hãy xuất dữ liệu để giữ thêm một bản.'
+          : 'Đóng app lúc này sẽ mất phần vừa ghi. Hãy xuất dữ liệu ra tệp trước.'}
+      </p>
+      <Button small onClick={() => downloadBackup(useData.getState())}>
+        Xuất dữ liệu JSON
+      </Button>
+    </div>
+  );
+}
+
 export function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const modal = useUi((s) => s.modal);
@@ -222,6 +243,7 @@ export function App() {
           onClick={() => setMenuOpen(false)}
         />
         <main className="main">
+          <SaveWarning />
           <Routes>
             {routes.map(({ path, nested, Page }) => (
               <Route key={path} path={nested ? `${path}/*` : path} element={<Page />} />

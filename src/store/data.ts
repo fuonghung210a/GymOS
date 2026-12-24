@@ -8,6 +8,7 @@ import { today } from '@/lib/date';
 import { parseNum, uid } from '@/lib/format';
 import { warmupSets } from '@/lib/coach';
 import { portionGrams, type FoodAmount } from '@/lib/foodText';
+import { store } from '@/lib/storage';
 import { defaultPlan, findExercise, findFood, suggestSet } from '@/lib/stats';
 import type {
   AppData,
@@ -46,8 +47,13 @@ function load(): AppData {
   return createInitialData();
 }
 
+/** Lần lưu gần nhất có thành công không; đầy bộ nhớ thì App hiện cảnh báo tới khi lưu lại được. */
+export const useSaved = create(() => ({ ok: true }));
+
 const persist = (data: AppData) => {
-  if (unreadable === null) localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  if (unreadable !== null) return;
+  const ok = store(STORAGE_KEY, JSON.stringify(data));
+  if (ok !== useSaved.getState().ok) useSaved.setState({ ok });
 };
 
 export const useData = create<AppData>()(immer(load));

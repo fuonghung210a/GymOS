@@ -14,6 +14,7 @@ import {
 import { today } from '@/lib/date';
 import type { FoodAmount } from '@/lib/foodText';
 import { cleanInbody, INBODY_METRICS } from '@/lib/inbody';
+import { store } from '@/lib/storage';
 import { supabase } from '@/lib/supabase';
 import { kindOf } from '@/lib/stats';
 import type { AppData, Exercise, ExercisePlan, Food, Template } from '@/types';
@@ -65,9 +66,7 @@ function load(): SavedAi {
 
 /** Kết quả gần nhất, lưu riêng trên máy để khỏi hỏi lại (mỗi lần hỏi đều tính vào hạn mức). */
 export const useAi = create<AiState>()(() => ({ ...load(), busy: {}, asking: '' }));
-useAi.subscribe(({ advice, meals, chat }) =>
-  localStorage.setItem(KEY, JSON.stringify({ advice, meals, chat })),
-);
+useAi.subscribe(({ advice, meals, chat }) => store(KEY, JSON.stringify({ advice, meals, chat })));
 
 export const clearAi = () => useAi.setState(EMPTY);
 

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { parseBackup } from '@/lib/backup';
+import { store } from '@/lib/storage';
 import { supabase } from '@/lib/supabase';
 import type { AppData } from '@/types';
 import { hadSavedData, replaceData, STORAGE_KEY, useData } from './data';
@@ -43,7 +44,7 @@ function readMeta(): SyncMeta {
 }
 
 const writeMeta = (patch: Partial<SyncMeta>) =>
-  localStorage.setItem(META_KEY, JSON.stringify({ ...readMeta(), ...patch }));
+  store(META_KEY, JSON.stringify({ ...readMeta(), ...patch }));
 
 let userId: string | null = null;
 let applyingExternal = false;

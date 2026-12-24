@@ -41,3 +41,23 @@ describe('mở bản lưu trên máy', () => {
     expect(saved.get('gymos-v1')).toBe(raw);
   });
 });
+
+it('bộ nhớ đầy thì báo thay vì ném lỗi, lưu lại được thì hết báo', async () => {
+  const data = await open(JSON.stringify(real));
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  let full = true;
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => saved.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      if (full) throw new Error('QuotaExceededError');
+      saved.set(k, v);
+    },
+  });
+  data.update((d) => void (d.goals.name = 'Mới'));
+  expect(data.useSaved.getState().ok).toBe(false);
+  expect(data.useData.getState().goals.name).toBe('Mới');
+  full = false;
+  data.update((d) => void (d.goals.name = 'Mới hơn'));
+  expect(data.useSaved.getState().ok).toBe(true);
+  expect(JSON.parse(saved.get('gymos-v1')!).goals.name).toBe('Mới hơn');
+});

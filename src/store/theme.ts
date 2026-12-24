@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { store } from '@/lib/storage';
 
 export type Theme = 'light' | 'dark' | 'system';
 
@@ -25,7 +26,7 @@ function paint() {
 }
 
 export function setTheme(theme: Theme) {
-  localStorage.setItem(KEY, theme);
+  store(KEY, theme);
   useTheme.setState(snapshot(theme));
 }
 

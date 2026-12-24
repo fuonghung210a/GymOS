@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { store } from '@/lib/storage';
 
 const KEY = 'gymos-prefs';
 
@@ -19,5 +20,5 @@ function load(): Partial<Prefs> {
 
 /** Tuỳ chọn riêng của máy này, không đồng bộ. */
 export const usePrefs = create<Prefs>()(() => ({ alarm: true, awake: true, ...load() }));
-usePrefs.subscribe((prefs) => localStorage.setItem(KEY, JSON.stringify(prefs)));
+usePrefs.subscribe((prefs) => store(KEY, JSON.stringify(prefs)));
 export const setPrefs = (patch: Partial<Prefs>) => usePrefs.setState(patch);
