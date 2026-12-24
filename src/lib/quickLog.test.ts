@@ -32,6 +32,29 @@ describe('ghi nhanh', () => {
     expect(x.vitals).toEqual({});
     expect(x.foods).toEqual([{ food: 'rice', grams: 1000 }]);
   });
+  it('đau mỏi theo nhóm cơ, kể được nhiều nhóm và lẫn với món ăn', () => {
+    const x = read('mỏi đùi sau 6, ngực 4/10, 3 trứng, ngủ 7');
+    expect(x.vitals).toEqual({ sleep: 7, soreMuscles: { 'Đùi sau': 6, Ngực: 4 } });
+    expect(x.foods).toEqual([{ food: 'eggs', grams: 150 }]);
+    expect(x.unknown).toEqual([]);
+    for (const text of ['đùi sau mỏi 6', 'dau moi dui sau: 6', 'đau đùi sau 6'])
+      expect(read(text).vitals).toEqual({ soreMuscles: { 'Đùi sau': 6 } });
+    expect(read('mỏi toàn thân 4, vai 5').vitals).toEqual({
+      soreness: 4,
+      soreMuscles: { Vai: 5 },
+    });
+    expect(read('mỏi 3').vitals).toEqual({ soreness: 3 });
+  });
+  it('nhóm cơ chưa rõ hoặc điểm ngoài thang thì báo lại, không ghi thành toàn thân', () => {
+    for (const text of ['mỏi đùi 6', 'chân mỏi 5', 'mỏi ngực 60']) {
+      const x = read(text);
+      expect(x.vitals).toEqual({});
+      expect(x.foods).toEqual([]);
+      expect(x.unknown).toEqual([text]);
+    }
+    expect(read('5 quả vải').vitals).toEqual({});
+    expect(read('đậu phụ 200').vitals).toEqual({});
+  });
   it('báo lại phần không hiểu thay vì đoán', () => {
     const x = read('cân 720, 2 zzzz');
     expect(x.vitals).toEqual({});

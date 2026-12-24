@@ -9,6 +9,7 @@ import { shiftDate } from '@/lib/date';
 import { amountLabel, gramsFor, parseAmount, splitFoods, type FoodAmount } from '@/lib/foodText';
 import { fmt } from '@/lib/format';
 import { frequentFoods, parseQuick } from '@/lib/quickLog';
+import { sorenessText } from '@/lib/readiness';
 import { search } from '@/lib/search';
 import { countUsage, findFood, nutrientsOf, setLabel } from '@/lib/stats';
 import { exerciseUsage, looksLikeWorkout, parseWorkout } from '@/lib/workoutText';
@@ -20,7 +21,7 @@ const VITAL_LABELS: [RecoveryMetric, string, string][] = [
   ['weight', 'Cân nặng', ' kg'],
   ['sleep', 'Ngủ', ' giờ'],
   ['energy', 'Năng lượng', '/10'],
-  ['soreness', 'Đau mỏi', '/10'],
+  ['soreness', 'Đau mỏi toàn thân', '/10'],
 ];
 const MEAL_OPTIONS = MEAL_TYPES.map((m) => [m, m] as const);
 
@@ -59,7 +60,11 @@ export function QuickLog({ date, focus }: { date: string; focus?: boolean }) {
   const lifts = looksLikeWorkout(text)
     ? parseWorkout(text, exercises, exerciseUsage(workouts)).items.filter((x) => x.exercise)
     : [];
-  const vitals = VITAL_LABELS.filter(([key]) => entry.vitals[key] !== undefined);
+  const vitals = VITAL_LABELS.flatMap(([key, label, unit]) =>
+    entry.vitals[key] === undefined ? [] : [`${label} ${fmt(entry.vitals[key], 2)}${unit}`],
+  );
+  const { soreMuscles } = entry.vitals;
+  if (soreMuscles) vitals.push(`Đau mỏi ${sorenessText({ soreMuscles }).toLowerCase()}`);
   // Chỉ một món thì cho chọn trong các món gần giống; nhiều món thì đọc cả câu.
   const single = !vitals.length && splitFoods(entry.foodText).length === 1;
   const { query, quantity, metric } = parseAmount(entry.foodText);
@@ -76,15 +81,21 @@ export function QuickLog({ date, focus }: { date: string; focus?: boolean }) {
     return `${shortName(food)} ${shortAmount(food, x.grams)}`;
   };
 
+  /** Chấm thêm một nhóm cơ thì giữ các nhóm đã chấm trong ngày. */
+  const vitalsToSave = () => {
+    const before = useData.getState().recovery.find((x) => x.date === date)?.soreMuscles;
+    return soreMuscles
+      ? { ...entry.vitals, soreMuscles: { ...before, ...soreMuscles } }
+      : entry.vitals;
+  };
+
   const save = (items: FoodAmount[], withVitals = false) => {
     if (!items.length && !(withVitals && vitals.length)) return;
     const ids = logMeal(date, meal, items);
-    const undoVitals = withVitals && vitals.length ? logRecovery(date, entry.vitals) : null;
+    const undoVitals = withVitals && vitals.length ? logRecovery(date, vitalsToSave()) : null;
     const said = [
       items.length === 1 ? describe(items[0]) : items.length > 1 && `${items.length} món`,
-      ...(withVitals
-        ? vitals.map(([k, label, unit]) => `${label} ${fmt(entry.vitals[k], 2)}${unit}`)
-        : []),
+      ...(withVitals ? vitals : []),
     ].filter(Boolean);
     toast(`Đã ghi ${said.join(' · ')}`, () => {
       ids.forEach(removeMeal);
@@ -211,11 +222,8 @@ export function QuickLog({ date, focus }: { date: string; focus?: boolean }) {
           {entry.foods.map((x, i) => (
             <li key={i}>{describe(x)}</li>
           ))}
-          {vitals.map(([key, label, unit]) => (
-            <li key={key}>
-              {label} {fmt(entry.vitals[key], 2)}
-              {unit}
-            </li>
+          {vitals.map((x) => (
+            <li key={x}>{x}</li>
           ))}
           {entry.unknown.map((x) => (
             <li key={x} className="warn">

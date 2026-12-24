@@ -57,6 +57,7 @@ Bấm nút **+** ở thanh dưới (điện thoại) hoặc phím `/` (máy tín
 | `cân 72,4` hoặc `72,4kg` | Cân nặng                  |
 | `ngủ 7h30`               | Giấc ngủ                  |
 | `năng lượng 8, mỏi 3`    | Năng lượng, mỏi toàn thân |
+| `mỏi đùi sau 6, ngực 4`  | Đau mỏi từng nhóm cơ      |
 
 Gộp chung một câu cũng được, có dấu hay không dấu đều hiểu. Ghi nhầm thì bấm **Hoàn tác**. Cách đọc câu nằm trong `src/lib/quickLog.ts`.
 

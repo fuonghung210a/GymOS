@@ -1,12 +1,11 @@
-import type { Food, Meal, RecoveryEntry, RecoveryMetric } from '@/types';
+import type { Food, Meal, RecoveryMetric, RecoveryValues } from '@/types';
 import { parseAmount, parseFoods, splitFoods, type FoodAmount } from './foodText';
+import { WHOLE_BODY } from './readiness';
 import { normalize } from './search';
-
-type Vitals = Partial<Pick<RecoveryEntry, RecoveryMetric>>;
 
 export interface QuickEntry {
   foods: FoodAmount[];
-  vitals: Vitals;
+  vitals: RecoveryValues;
   /** Phần không hiểu: món chưa có trong kho hoặc số ngoài khoảng hợp lệ. */
   unknown: string[];
   /** Phần còn lại sau khi tách cân nặng, giấc ngủ... */
@@ -32,6 +31,42 @@ export const VITAL_LIMITS: Record<RecoveryMetric, [min: number, max: number]> = 
 const VITAL =
   /(?<=^|[\s,;+])(can nang|can|nang luong|nang|ngu|dau moi|moi)\s*:?\s*(\d+(?:[.,]\d+)?)(?:\s*(kg|gio|tieng|h)(\d{1,2})?|\/10)?(?=$|[\s,;+])/g;
 
+/** Cách gọi từng nhóm cơ khi ghi đau mỏi, đã bỏ dấu. Tên dài đứng trước để không khớp nhầm. */
+const MUSCLE_WORDS: Record<string, string> = {
+  'bap tay truoc': 'Tay trước',
+  'tay truoc': 'Tay trước',
+  'bap tay sau': 'Tay sau',
+  'tay sau': 'Tay sau',
+  'dui truoc': 'Đùi trước',
+  'dui sau': 'Đùi sau',
+  'bap chan': 'Bắp chân',
+  'bap chuoi': 'Bắp chân',
+  mong: 'Mông',
+  lung: 'Lưng',
+  xo: 'Lưng',
+  nguc: 'Ngực',
+  vai: 'Vai',
+  bung: 'Bụng',
+  'toan than': WHOLE_BODY,
+  'ca nguoi': WHOLE_BODY,
+};
+const MUSCLE = `(${Object.keys(MUSCLE_WORDS).join('|')})`;
+const SCORE = String.raw`\s*:?\s*(\d+(?:[.,]\d+)?)(?:\s*/\s*10)?(?=$|[\s,;+])`;
+const START = String.raw`(?<=^|[\s,;+])`;
+/** "mỏi đùi sau 6, ngực 4": sau từ "mỏi" có thể kể nhiều nhóm cơ. "Đau bụng" là chuyện khác. */
+const SORE = new RegExp(
+  String.raw`${START}(?:dau moi|moi|dau(?!\s+bung))\s+${MUSCLE}${SCORE}(?:[\s,;+]+(?:va\s+)?${MUSCLE}${SCORE})*`,
+  'g',
+);
+const EACH_SORE = new RegExp(`${MUSCLE}\\D*?(\\d+(?:[.,]\\d+)?)`, 'g');
+/** "đùi sau mỏi 6" */
+const SORE_AFTER = new RegExp(`${START}${MUSCLE}\\s+(?:dau moi|moi|dau)${SCORE}`, 'g');
+/** "mỏi đùi 6": chưa rõ trước hay sau thì báo lại, không tính là mỏi toàn thân. */
+const SORE_VAGUE = new RegExp(
+  `${START}(?:(?:dau moi|moi)\\s+(?:dui|tay|chan)|(?:dui|tay|chan)\\s+(?:dau moi|moi))${SCORE}`,
+  'g',
+);
+
 const inRange = (key: RecoveryMetric, value: number) =>
   value >= VITAL_LIMITS[key][0] && value <= VITAL_LIMITS[key][1];
 
@@ -39,9 +74,30 @@ const inRange = (key: RecoveryMetric, value: number) =>
 export function parseQuick(text: string, foods: Food[], usage?: Map<string, number>): QuickEntry {
   const chars = [...text.normalize('NFC')];
   // Bỏ dấu từng ký tự nên vị trí tìm thấy khớp với câu gốc.
-  const plain = chars.map((c) => normalize(c)[0] ?? ' ').join('');
-  const vitals: Vitals = {};
+  let plain = chars.map((c) => normalize(c)[0] ?? ' ').join('');
+  const vitals: RecoveryValues = {};
   const unknown: string[] = [];
+  // Đọc đau mỏi từng nhóm cơ trước, rồi xoá khỏi câu để phần sau không đọc lại.
+  const soreMuscles: Record<string, number> = {};
+  for (const pattern of [SORE, SORE_AFTER, SORE_VAGUE])
+    for (const { 0: found, index } of plain.matchAll(pattern)) {
+      const end = index + found.length;
+      const parts = [...found.matchAll(EACH_SORE)].map((m) => ({
+        muscle: MUSCLE_WORDS[m[1]],
+        score: Math.round(Number(m[2].replace(',', '.'))),
+      }));
+      if (!parts.length || parts.some((x) => !inRange('soreness', x.score)))
+        unknown.push(chars.slice(index, end).join(''));
+      else
+        for (const { muscle, score } of parts)
+          if (muscle === WHOLE_BODY) vitals.soreness = score;
+          else soreMuscles[muscle] = score;
+      const blank = ';'.repeat(found.length);
+      chars.splice(index, found.length, ...blank);
+      plain = plain.slice(0, index) + blank + plain.slice(end);
+    }
+  if (Object.keys(soreMuscles).length) vitals.soreMuscles = soreMuscles;
+
   let foodText = '';
   let from = 0;
   for (const m of plain.matchAll(VITAL)) {
