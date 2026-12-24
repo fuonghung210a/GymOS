@@ -84,7 +84,14 @@ export const routes: AppRoute[] = [
     section: 'Xem lại',
     Page: EconomicsPage,
   },
-  { path: '/insights', label: 'Nhận xét', icon: 'bot', section: 'Xem lại', Page: InsightsPage },
+  {
+    path: '/insights',
+    nested: true,
+    label: 'Nhận xét',
+    icon: 'bot',
+    section: 'Xem lại',
+    Page: InsightsPage,
+  },
   { path: '/settings', label: 'Cài đặt', icon: 'settings', section: 'Xem lại', Page: SettingsPage },
 ];
 

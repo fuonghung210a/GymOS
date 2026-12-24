@@ -1421,6 +1421,23 @@ tr:last-child td {
   border-color: var(--line);
 }
 
+.week-nav {
+  justify-content: space-between;
+  max-width: 420px;
+  margin: 0 0 12px -10px;
+}
+.week-nav h2 {
+  margin: 0;
+  font-size: 18px;
+  text-align: center;
+}
+.week-nav small {
+  display: block;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 400;
+}
+
 /* So với mục tiêu */
 .mini-progress {
   height: 8px;

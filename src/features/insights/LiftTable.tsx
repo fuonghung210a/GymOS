@@ -14,11 +14,21 @@ const STATUS: Record<LiftStatus, { text: string; className: string }> = {
 const SHORT = 6;
 
 /** Sức của từng bài: set tốt nhất buổi đầu và buổi cuối, cùng xu hướng của cả các buổi ở giữa. */
-export function LiftTable({ lifts }: { lifts: Lift[] }) {
+export function LiftTable({
+  lifts,
+  title = 'Từng bài trong 6 tuần',
+  sub = 'Set tốt nhất, gộp cả mức tạ lẫn số lần',
+  empty = 'Chưa có buổi tập nào trong 6 tuần qua.',
+}: {
+  lifts: Lift[];
+  title?: string;
+  sub?: string;
+  empty?: string;
+}) {
   const [all, setAll] = useState(false);
   return (
-    <Card title="Từng bài trong 6 tuần" sub="Set tốt nhất, gộp cả mức tạ lẫn số lần">
-      {!lifts.length && <Empty>Chưa có buổi tập nào trong 6 tuần qua.</Empty>}
+    <Card title={title} sub={sub}>
+      {!lifts.length && <Empty>{empty}</Empty>}
       <ul className="lifts">
         {(all ? lifts : lifts.slice(0, SHORT)).map((l) => {
           const first = l.sessions[0];

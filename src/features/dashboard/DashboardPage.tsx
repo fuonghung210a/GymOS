@@ -3,6 +3,7 @@ import { LineChart } from '@/components/LineChart';
 import { MacroPanel } from '@/components/MacroPanel';
 import { MusclePanel } from '@/components/MusclePanel';
 import { Button, Card, PageHeader, Stat } from '@/components/ui';
+import { WeekBanner } from '@/features/insights/WeekBanner';
 import { QuickLog } from '@/features/log/QuickLog';
 import { CheckIn } from '@/features/recovery/CheckIn';
 import { ReadinessCard } from '@/features/recovery/ReadinessCard';
@@ -47,6 +48,7 @@ export function DashboardPage() {
           </Button>
         </div>
       )}
+      <WeekBanner date={date} />
       <QuickLog date={date} />
       <div className="grid two">
         <div>

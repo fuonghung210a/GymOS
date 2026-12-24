@@ -82,6 +82,7 @@ Tính ngay trên máy theo quy tắc cố định, không cần đăng nhập ha
 - **Đau mỏi sau tập** (`src/lib/soreness.ts`): nối điểm đau mỏi các ngày sau với buổi tập trước đó. Đủ 3 buổi có chấm thì biết nhóm cơ đó nên tập lại sau mấy ngày; đủ 3 buổi có và 3 buổi không có một bài thì biết bài đó có làm mỏi lâu hơn không.
 - **Tiền ăn** (`src/lib/foodCost.ts`): tiền ăn thật theo nhật ký, cách bù đạm rẻ nhất, món nên đổi. Giá có sẵn chỉ là ước tính; bấm nút sửa cạnh món để nhập giá đã mua.
 - **Nhận xét** (`src/lib/insights.ts`): tiến bộ từng bài, số set mỗi nhóm cơ, đạm, cân nặng so với mục đích, giấc ngủ, InBody. Muốn đổi ngưỡng thì sửa trong file này.
+- **Tổng kết tuần** (`src/lib/week.ts`): **Nhận xét → Tổng kết tuần**, từ thứ Hai tới Chủ nhật, kèm một hai việc cho tuần sau. Chủ nhật và thứ Hai có lời nhắc ở trang Hôm nay.
 
 ## InBody
 
