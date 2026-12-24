@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+node_modules
+dist
+*.local
+.DS_Store
+gymos-backup-*.json
+
+# Bản sao lưu giao diện cũ và công cụ riêng trên máy, không thuộc app
+backup-*.tgz
+.claude/
+
+# Khoá và chứng chỉ, phòng khi lỡ chép vào đây
+*.pem
+*.key
