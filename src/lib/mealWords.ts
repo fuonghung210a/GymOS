@@ -1,4 +1,3 @@
-import { UNIT_WORDS } from './foodText';
 import { normalize } from './search';
 
 /** Bữa đoán theo giờ, khi người dùng không nói rõ. */
@@ -42,27 +41,10 @@ const LEAD = new Set(
   'tôi mình minh em tui đã vừa vua mới moi ăn an uống uong thêm them bằng với'.split(' '),
 );
 const TAIL = new Set(['rồi', 'nha', 'nhé', 'nghen', 'ạ', 'luôn']);
-const NUMBERS: Record<string, string> = {
-  một: '1',
-  mot: '1',
-  hai: '2',
-  ba: '3',
-  bốn: '4',
-  bon: '4',
-  năm: '5',
-  nam: '5',
-  sáu: '6',
-  bảy: '7',
-  tám: '8',
-  chín: '9',
-  mười: '10',
-  nửa: '0,5',
-  nua: '0,5',
-};
 
-/** Bữa mới bắt đầu giữa câu mà không có dấu phẩy: "trưa ăn phở tối ăn cơm". */
+/** Bữa mới bắt đầu giữa câu mà không có dấu phẩy: "trưa ăn phở tối ăn cơm", "sáng 2 trứng trưa 1 phở". */
 const NEXT_MEAL =
-  /\s+(?=(?:sáng|trưa|chiều|tối|sang|trua|chieu|toi)\s+(?:(?:nay|qua)\s+)?(?:ăn|uống|an|uong)\s)/i;
+  /\s+(?=(?:sáng|trưa|chiều|tối|sang|trua|chieu|toi)\s+(?:(?:nay|qua)\s+)?(?:ăn|uống|an|uong)\s|(?:sáng|trưa|chiều|tối)\s+(?:(?:nay|qua)\s+)?\d)/i;
 
 /** Tách từ chỉ ngày, bữa và lời dẫn ở đầu một mẩu câu. */
 function readPart(part: string) {
@@ -95,9 +77,6 @@ function readPart(part: string) {
   }
   const rest = words.slice(i);
   while (rest.length && TAIL.has(rest.at(-1)!.toLowerCase())) rest.pop();
-  // "ba quả trứng" là số 3, còn "ba chỉ" thì không.
-  const count = NUMBERS[rest[0]?.toLowerCase()];
-  if (count && rest.length > 2 && UNIT_WORDS.has(normalize(rest[1]))) rest[0] = count;
   return { text: rest.join(' '), meal, mealAgo, day };
 }
 

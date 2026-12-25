@@ -51,17 +51,20 @@ src/
 
 Bấm nút **+** ở thanh dưới (điện thoại) hoặc phím `/` (máy tính), gõ một câu rồi Enter:
 
-| Gõ                         | App ghi                   |
-| -------------------------- | ------------------------- |
-| `3 trứng, 200g cơm`        | Hai món vào bữa đang chọn |
-| `trưa ăn phở bò, 1 ly sữa` | Hai món vào bữa trưa      |
-| `tối qua ăn phở bò`        | Bữa tối hôm qua           |
-| `cân 72,4` hoặc `72,4kg`   | Cân nặng                  |
-| `ngủ 7h30`                 | Giấc ngủ                  |
-| `năng lượng 8, mỏi 3`      | Năng lượng, mỏi toàn thân |
-| `mỏi đùi sau 6, ngực 4`    | Đau mỏi từng nhóm cơ      |
+| Gõ                         | App ghi                     |
+| -------------------------- | --------------------------- |
+| `3 trứng, 200g cơm`        | Hai món vào bữa đang chọn   |
+| `cơm 2 bát ức gà 150g`     | Hai món, không cần dấu phẩy |
+| `trưa ăn phở bò, 1 ly sữa` | Hai món vào bữa trưa        |
+| `tối qua ăn phở bò`        | Bữa tối hôm qua             |
+| `cân 72,4` hoặc `72,4kg`   | Cân nặng                    |
+| `ngủ 7h30`                 | Giấc ngủ                    |
+| `năng lượng 8, mỏi 3`      | Năng lượng, mỏi toàn thân   |
+| `mỏi đùi sau 6, ngực 4`    | Đau mỏi từng nhóm cơ        |
 
-Gộp chung một câu cũng được, có dấu hay không dấu đều hiểu. Ghi nhầm thì bấm **Hoàn tác**. Cách đọc câu nằm trong `src/lib/quickLog.ts`.
+Gộp chung một câu cũng được, có dấu hay không dấu đều hiểu. Ghi nhầm thì bấm **Hoàn tác**. Cách đọc câu nằm trong `src/lib/quickLog.ts`, cách nhận ra món và lượng nằm trong `src/lib/foodText.ts` và `src/lib/foodAmount.ts`.
+
+Lượng hiểu được `nửa`, `rưỡi`, `1/2`, `lạng`, `cân`, `đĩa`, `miếng`, `muỗng canh`... Số từ 30 trở lên mà không kèm đơn vị là gram. Tên gọi khác của món (`ALIASES`) và số gram ước tính của từng đơn vị (`PORTIONS`) nằm trong `src/data/catalog.ts`; đơn vị bạn tự đặt cho món luôn được ưu tiên.
 
 ### Ghi buổi tập bằng chữ
 
@@ -125,6 +128,8 @@ Cần đăng nhập đồng bộ trước. API key nằm trên Supabase, không 
 4. Mở app: **Cài đặt → Trợ lý AI → Kiểm tra kết nối**.
 
 Nút chat nổi ở góc phải có trên mọi trang (`src/features/ai/ChatButton.tsx`), dùng chung hội thoại với thẻ **Hỏi AI** ở trang Nhận xét. Kể món đã ăn, cân nặng, giấc ngủ hoặc đau mỏi thì AI đề xuất (`src/features/ai/ChatLogCard.tsx`), bạn xem lại rồi bấm **Ghi** mới vào nhật ký (`src/store/chatLog.ts`).
+
+**Chụp món ăn** (ở ô Ghi nhanh và form bữa ăn): AI điền thẳng các món vào form để bạn xem lại. Món chưa có trong kho được đánh dấu “món mới” và tự thêm vào kho khi bấm Lưu; bỏ ngang thì kho không đổi. AI đọc sai thì gõ chỗ chưa đúng rồi bấm **Đọc lại**.
 
 Model đang quá tải thì hàm tự thử model dự phòng. Đổi model bằng secret `AI_MODEL` (nhiều model thì cách nhau bằng dấu phẩy); dùng dịch vụ khác tương thích OpenAI bằng `AI_BASE_URL`. Khi có lỗi, xem **Edge Functions → ai → Logs**.
 

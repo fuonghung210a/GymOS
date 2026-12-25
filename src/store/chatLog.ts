@@ -1,6 +1,6 @@
 import type { RecoveryValues } from '@/types';
 import { VITAL_LIMITS } from '@/lib/quickLog';
-import { useAi, type ChatLog, type ChatTurn } from './ai';
+import { toFood, useAi, type ChatLog, type ChatTurn } from './ai';
 import { addFood, logFoods, logRecovery, retireItem, useData } from './data';
 
 const patchTurn = (id: string, patch: Partial<ChatTurn>) =>
@@ -27,7 +27,7 @@ export function saveLog(id: string): (() => void) | null {
   const foods = turn.log.foods.filter((x) => known.has(x.food));
 
   const added = newFoods.map(({ date, meal, ...food }) => ({
-    food: addFood({ ...food, category: 'Món ăn' }),
+    food: addFood(toFood(food)),
     grams: food.gram,
     date,
     meal,

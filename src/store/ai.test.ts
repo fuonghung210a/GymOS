@@ -128,6 +128,75 @@ describe('đọc kết quả AI', () => {
     expect(ai.readItems(items, data.foods)).toEqual([{ food: id, grams: 150 }]);
     expect(ai.readItems('hỏng', data.foods)).toEqual([]);
   });
+  it('món mới vào kho tính theo một đơn vị, không theo cả lượng vừa ăn', () => {
+    const [bun] = ai.readNewFoods([
+      {
+        name: 'Bánh bao chay',
+        category: 'Tinh bột',
+        unit: 'Cái',
+        unitGrams: 100,
+        grams: 300,
+        kcal: 660,
+        protein: 18,
+        carbs: 126,
+        fat: 9,
+        price: 30000,
+      },
+    ]);
+    expect(bun.gram).toBe(300);
+    expect(ai.toFood(bun)).toEqual({
+      name: 'Bánh bao chay',
+      category: 'Tinh bột',
+      gram: 100,
+      kcal: 220,
+      p: 6,
+      c: 42,
+      f: 3,
+      price: 10000,
+      unit: 'cái',
+      unitGram: 100,
+    });
+    // Không rõ đơn vị thì cả lượng đã ăn là một phần.
+    const { unit: _, unitGram: __, category: ___, ...plain } = bun;
+    expect(ai.toFood(plain)).toMatchObject({ gram: 300, kcal: 660, unit: 'phần', unitGram: 300 });
+  });
+  it('đọc ảnh: món mới trùng tên trong kho thì dùng món có sẵn, món sai thì báo lại', () => {
+    const extra = { kcal: 450, protein: 25, carbs: 58, fat: 13, price: 0 };
+    const read = ai.readMealResult(
+      {
+        items: [
+          { said: '2 bát cơm', food: 'rice', grams: 300, sure: true },
+          { said: 'nước chấm', food: 'khong-co', grams: 20, sure: true },
+        ],
+        newFoods: [
+          { said: 'tô phở', name: 'phở bò', grams: 500, sure: false, ...extra },
+          { said: 'bún cá', name: 'Bún cá', grams: 450, sure: true, ...extra },
+          { said: 'canh', name: 'Canh', grams: 0, sure: true, ...extra },
+        ],
+      },
+      data.foods,
+    );
+    expect(read.missed).toEqual(['nước chấm', 'canh']);
+    expect(read.found).toMatchObject([
+      { item: { food: 'rice', grams: 300 }, unsure: false },
+      { item: { food: 'pho-bo', grams: 500 }, unsure: true },
+      { newFood: { name: 'Bún cá', gram: 450 }, unsure: false },
+    ]);
+  });
+  it('mã món sai thì tìm lại theo chữ người dùng nói', () => {
+    const wrong = { food: 'com-trang', grams: 300 };
+    expect(ai.readItems([{ ...wrong, said: '2 bát cơm' }], data.foods)).toEqual([
+      { food: 'rice', grams: 300 },
+    ]);
+    expect(ai.readItems([{ ...wrong, said: 'zzzz' }], data.foods)).toEqual([]);
+  });
+  it('calo của món mới thấp hơn hẳn đạm, tinh bột, béo thì tính lại', () => {
+    const raw = { name: 'Bún cá', grams: 450, protein: 28, carbs: 60, fat: 12, price: 0 };
+    const kcal = (value: number) => ai.readNewFoods([{ ...raw, kcal: value }])[0].kcal;
+    expect(kcal(107)).toBe(460);
+    expect(kcal(440)).toBe(440);
+    expect(kcal(600)).toBe(600);
+  });
   it('món mới cần tên và khối lượng', () => {
     const raw = {
       name: 'Bún riêu',

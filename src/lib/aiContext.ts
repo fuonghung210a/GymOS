@@ -1,7 +1,7 @@
 import { WEEKDAYS } from '@/data/constants';
 import type { AppData, Exercise, RecoveryEntry } from '@/types';
 import { clockOf, daysAgo, shiftDate, today } from './date';
-import { portionGrams } from './foodText';
+import { portionGrams, portionText } from './foodAmount';
 import { num } from './format';
 import { insightsOf } from './insights';
 import { median } from './math';
@@ -396,8 +396,8 @@ export const foodList = (data: Pick<AppData, 'foods'>) =>
   data.foods
     .filter((f) => !f.hidden)
     .map((f) => {
-      const unit = f.unit && f.unitGram ? ` | 1 ${f.unit} = ${f.unitGram} g` : '';
-      return `${f.id} | ${f.name} | ${f.gram} g: ${f.kcal} kcal, P${f.p} C${f.c} F${f.f}, ${f.price}đ${unit}`;
+      const portions = portionText(f);
+      return `${f.id} | ${f.name} | ${f.gram} g: ${f.kcal} kcal, P${f.p} C${f.c} F${f.f}, ${f.price}đ${portions && ` | ${portions}`}`;
     })
     .join('\n');
 
@@ -405,7 +405,7 @@ export const foodList = (data: Pick<AppData, 'foods'>) =>
 export const foodNames = (data: Pick<AppData, 'foods'>) =>
   data.foods
     .filter((f) => !f.hidden)
-    .map((f) => `${f.id} | ${f.name} | 1 ${f.unit || 'phần'} = ${portionGrams(f)} g`)
+    .map((f) => `${f.id} | ${f.name} | ${portionText(f) || `1 phần = ${portionGrams(f)} g`}`)
     .join('\n');
 
 export const exerciseList = (data: Pick<AppData, 'exercises'>) =>

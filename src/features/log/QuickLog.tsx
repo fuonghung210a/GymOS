@@ -1,20 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/components/form';
-import { Icon } from '@/components/Icon';
 import { Button, Tabs } from '@/components/ui';
 import { MEAL_TYPES } from '@/data/constants';
-import { FoodForm, MealForm } from '@/features/nutrition/forms';
+import { FoodForm, MealForm, PhotoButton } from '@/features/nutrition/forms';
 import { openWorkoutText } from '@/features/training/WorkoutTextForm';
 import { shiftDate } from '@/lib/date';
-import { amountLabel, gramsFor, parseAmount } from '@/lib/foodText';
+import { amountLabel, matchFoods } from '@/lib/foodText';
 import { fmt } from '@/lib/format';
 import { mealByHour, type MealPart } from '@/lib/mealWords';
 import { frequentFoods, parseQuick, type QuickFood } from '@/lib/quickLog';
 import { sorenessText } from '@/lib/readiness';
-import { search } from '@/lib/search';
 import { countUsage, findFood, nutrientsOf, setLabel } from '@/lib/stats';
 import { exerciseUsage, looksLikeWorkout, parseWorkout } from '@/lib/workoutText';
 import { logFoods, logRecovery, useData } from '@/store/data';
+import { useSync } from '@/store/sync';
 import { openModal, setUi, toast, useUi } from '@/store/ui';
 import type { Food, RecoveryMetric } from '@/types';
 
@@ -42,6 +41,7 @@ export function QuickLog({ date, focus }: { date: string; focus?: boolean }) {
   const combos = useData((d) => d.combos);
   const exercises = useData((d) => d.exercises);
   const workouts = useData((d) => d.workouts);
+  const signedIn = useSync((s) => Boolean(s.email));
   const pickedMeal = useUi((s) => s.quickMeal);
   const meal = pickedMeal || mealByHour();
   const day = useUi((s) => s.day);
@@ -71,13 +71,8 @@ export function QuickLog({ date, focus }: { date: string; focus?: boolean }) {
   // Chỉ một món thì cho chọn trong các món gần giống; nhiều món thì đọc cả câu.
   const single = !vitals.length && entry.parts.length === 1;
   const { text: name = '', ...when }: Partial<MealPart> = single ? entry.parts[0] : {};
-  const { query, quantity, metric } = parseAmount(name);
-  const matches =
-    single && query
-      ? search(foods, query, (f) => f.category ?? '', usage)
-          .slice(0, 5)
-          .map((food) => ({ food: food.id, grams: gramsFor(food, quantity, metric), ...when }))
-      : [];
+  const { query, matches: found } = matchFoods(name, foods, usage, (f) => f.category ?? '');
+  const matches = single && query ? found.slice(0, 5).map((x) => ({ ...x, ...when })) : [];
   const selected = Math.min(active, matches.length - 1);
 
   const dayOf = (ago = 0) => (ago ? shiftDate(day, -ago) : date);
@@ -253,6 +248,15 @@ export function QuickLog({ date, focus }: { date: string; focus?: boolean }) {
         </ul>
       )}
 
+      {!typing && signedIn && (
+        <div className="quick-photo">
+          <PhotoButton
+            onPick={(photo) => openModal(<MealForm date={date} mealType={meal} photo={photo} />)}
+          >
+            Chụp món ăn
+          </PhotoButton>
+        </div>
+      )}
       {!typing && (
         <div className="quick-picks">
           {yesterday.length > 0 && !loggedNow && (
@@ -282,7 +286,7 @@ export function QuickLog({ date, focus }: { date: string; focus?: boolean }) {
             className="pick plain"
             onClick={() => openModal(<MealForm date={date} mealType={meal} />)}
           >
-            <Icon name="camera" /> Form đầy đủ, ảnh, AI
+            Form đầy đủ
           </button>
         </div>
       )}

@@ -1997,12 +1997,41 @@ tr:last-child td {
   padding: 0;
   border-block: 1px solid var(--line);
 }
+.quick-photo {
+  margin-block: 12px;
+}
+.ai-read {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 0 18px;
+}
+.ai-read img {
+  width: 96px;
+  height: 96px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.ai-read p {
+  margin: 0 0 8px;
+}
+.ai-fix {
+  display: flex;
+  gap: 8px;
+}
+.ai-fix input {
+  flex: 1;
+  min-width: 0;
+}
 .meal-row {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 9px 0;
   border-bottom: 1px solid var(--line);
+}
+.meal-row small.warn {
+  color: var(--gold);
 }
 .meal-row input {
   width: 66px;

@@ -160,6 +160,7 @@ pork-belly|Thịt ba chỉ luộc|Thịt cá trứng|100|393|19|0|35|18000||
 pork-rib|Sườn lợn nướng|Thịt cá trứng|100|310|24|4|22|22000||
 duck|Thịt vịt chín|Thịt cá trứng|100|201|23.5|0|11.2|16000||
 egg-white|Lòng trắng trứng|Thịt cá trứng|33|17|3.6|0.2|0.1|2000|quả|33
+fried-egg|Trứng ốp la|Thịt cá trứng|46|90|6.3|0.4|6.8|3500|quả|46
 duck-egg|Trứng vịt|Thịt cá trứng|70|130|9|1|9.6|4000|quả|70
 balut|Trứng vịt lộn|Thịt cá trứng|65|118|9|2.6|8|8000|quả|65
 quail-egg|Trứng cút|Thịt cá trứng|9|14|1.2|0|1|800|quả|9
@@ -175,6 +176,7 @@ clam|Nghêu hấp (thịt)|Thịt cá trứng|100|148|25.6|5.1|2|20000||
 sausage|Xúc xích|Thịt cá trứng|100|290|12|4|25|16000|cây|40
 cha-lua|Chả lụa|Thịt cá trứng|100|215|17|5|14|18000|lát|25
 tofu|Đậu phụ|Thịt cá trứng|100|95|9.5|2|5.5|3500|bìa|120
+fried-tofu|Đậu phụ rán|Thịt cá trứng|100|270|18.8|8.9|20.2|5000|bìa|100
 brown-rice|Cơm gạo lứt chín|Tinh bột|100|112|2.6|24|0.9|3500|bát|150
 sticky-rice|Xôi trắng|Tinh bột|100|170|3.5|37|0.4|5000|gói|200
 sweet-potato|Khoai lang luộc|Tinh bột|100|86|1.6|20|0.1|3000|củ|150
@@ -209,6 +211,7 @@ banh-mi-trung|Bánh mì trứng|Món ăn|170|400|15|50|15|20000|ổ|170
 xoi-man|Xôi mặn|Món ăn|250|520|16|75|17|25000|gói|250
 goi-cuon|Gỏi cuốn|Món ăn|70|75|4.5|10|1.8|8000|cuốn|70
 nem-ran|Nem rán (chả giò)|Món ăn|50|140|4.5|11|8.5|7000|cái|50
+banh-bao|Bánh bao nhân thịt|Món ăn|120|290|10|42|9|15000|cái|120
 banh-cuon|Bánh cuốn nhân thịt|Món ăn|250|380|12|55|12|30000|đĩa|250
 banh-xeo|Bánh xèo|Món ăn|200|400|12|38|22|30000|cái|200
 bo-luc-lac|Bò lúc lắc|Món ăn|250|420|32|12|27|80000|đĩa|250
@@ -274,6 +277,7 @@ black-coffee|Cà phê đen không đường|Đồ uống và khác|100|2|0.1|0|0
 milk-coffee|Cà phê sữa đá|Đồ uống và khác|200|150|3|25|4|25000|ly|200
 milk-tea|Trà sữa trân châu|Đồ uống và khác|500|450|4|80|13|45000|ly|500
 coconut-water|Nước dừa|Đồ uống và khác|100|19|0.7|3.7|0.2|5000|quả|300
+orange-juice|Nước cam|Đồ uống và khác|100|45|0.7|10.4|0.2|8000|ly|200
 sugarcane|Nước mía|Đồ uống và khác|100|65|0|16|0|3500|ly|300
 coke|Nước ngọt có ga|Đồ uống và khác|330|139|0|35|0|10000|lon|330
 beer|Bia|Đồ uống và khác|330|142|1.6|12|0|15000|lon|330
@@ -294,3 +298,87 @@ export const foodCatalog: Food[] = rows(FOODS).map(
     unitGram: Number(unitGram),
   }),
 );
+
+// id | các tên gọi khác, cách nhau bằng dấu phẩy. Tên gọi trùng hẳn câu gõ
+// đứng trên cả món hay dùng, nên chỉ thêm chữ chung chung ("gà") khi thứ tự trong kho cho ra món lạ.
+const ALIASES = `
+eggs|Trứng luộc, Trứng lòng đào
+fried-egg|Trứng chiên, Trứng rán, Trứng ốp
+chicken-thigh|Gà, Thịt gà, Gà luộc, Đùi gà
+fried-chicken|Gà chiên
+beef-lean|Bò
+pork-belly|Ba rọi, Thịt ba rọi, Ba chỉ
+cha-lua|Giò lụa, Giò
+tofu|Đậu, Đậu phụ luộc
+fried-tofu|Đậu rán, Đậu chiên, Đậu phụ chiên
+corn|Bắp, Bắp luộc, Bắp ngô
+cassava|Khoai mì
+instant-noodle|Mì, Mì ăn liền
+baguette|Bánh mì, Bánh mì đặc ruột
+xoi-man|Xôi gà, Xôi thịt
+nem-ran|Nem
+thit-kho|Thịt kho tàu, Thịt kho hột vịt
+ca-kho|Cá kho tộ
+com-ga|Cơm gà xối mỡ
+chao|Cháo, Cháo gà
+morning-glory|Rau, Rau luộc
+yogurt|Yaourt
+peanut|Lạc
+pineapple|Thơm, Khóm
+banh-mi-trung|Bánh mì ốp la
+cooking-oil|Dầu
+milk-coffee|Bạc xỉu
+coke|Coca, Pepsi, Nước ngọt
+`;
+
+export const foodAliases: Record<string, string[]> = Object.fromEntries(
+  rows(ALIASES).map(([id, names]) => [id, names.split(',').map((x) => x.trim())]),
+);
+
+// các id | đơn vị và số gram ước tính, ngoài đơn vị chính của món ở bảng trên.
+const PORTIONS = `
+rice brown-rice|đĩa 250, tô 300, phần 200, muỗng 20, nắm 100
+sticky-rice|bát 150, đĩa 200, phần 200, nắm 100
+bun|đĩa 200, tô 250, phần 200
+pho-noodle|bát 180, tô 200
+pasta|đĩa 250, phần 250, bát 180
+oats granola|bát 40, cốc 80, nắm 25
+bread wholemeal|miếng 28
+chicken chicken-cooked|lát 20, cái 180
+chicken-thigh|cái 100, miếng 50, lát 20, con 700
+fried-chicken|cái 120, con 700
+thit-kho|miếng 40, bát 200
+ca-kho|miếng 80, khúc 100, con 100
+bo-luc-lac|miếng 20
+beef-lean beef-cooked beef-shank|miếng 25, lát 15
+pork pork-cooked pork-belly duck|miếng 25, lát 15
+pork-rib|miếng 40, cái 40
+cha-lua|miếng 25, khoanh 40
+salmon mackerel basa tilapia|miếng 120, khúc 120, lát 100
+shrimp|con 12
+squid|con 80
+crab|con 100
+tofu|miếng 30
+fried-tofu|miếng 25
+morning-glory cabbage spinach lettuce green-bean bean-sprout broccoli pumpkin|đĩa 150, bát 100
+sweet-potato potato taro cassava|miếng 50
+grape|chùm 150
+strawberry|hộp 250
+mango apple orange pineapple dragon-fruit avocado guava|miếng 40
+watermelon papaya|đĩa 250
+peanut|nắm 30, đĩa 50
+almond cashew walnut|nắm 30
+milk sweet-milk|ly 180, bịch 220
+skim-milk soy-milk|bịch 220
+coke|chai 390, ly 250
+beer|ly 330, chai 330
+`;
+
+/** Gram của các đơn vị phụ theo từng món. Đơn vị không có ở đây thì tính như đơn vị chính. */
+export const foodPortions: Record<string, [unit: string, grams: number][]> = {};
+for (const [ids, portions] of rows(PORTIONS))
+  for (const id of ids.split(' '))
+    foodPortions[id] = portions.split(',').map((x) => {
+      const [unit, grams] = x.trim().split(' ');
+      return [unit, Number(grams)];
+    });

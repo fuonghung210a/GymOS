@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Field, FormModal, NumberField, sameLabel, SelectField } from '@/components/form';
 import { Icon } from '@/components/Icon';
 import { Button } from '@/components/ui';
@@ -6,20 +6,17 @@ import { FOOD_CATEGORIES, MEAL_TYPES } from '@/data/constants';
 import { dateLabel } from '@/lib/date';
 import {
   amountLabel,
-  gramsFor,
   hasUnit,
-  parseAmount,
+  matchFoods,
   parseFoods,
   portionGrams,
-  splitFoods,
   type FoodAmount,
 } from '@/lib/foodText';
 import { fmt, money, num, uid } from '@/lib/format';
 import { mealByHour } from '@/lib/mealWords';
 import { shrinkPhoto } from '@/lib/photo';
-import { search } from '@/lib/search';
 import { countUsage, findFood, nutrientsOf } from '@/lib/stats';
-import { aiErrorText, readMeal, type NewFood } from '@/store/ai';
+import { aiErrorText, readMeal, toFood, type Correction, type ReadFood } from '@/store/ai';
 import { addFood, logMeal, saveItem, syncLinkedPrices, useData } from '@/store/data';
 import { useSync } from '@/store/sync';
 import { closeModal, openModal, setUi, toast } from '@/store/ui';
@@ -31,6 +28,11 @@ interface Row {
   amount: string;
   /** Tính theo đơn vị (quả, bát...) thay vì gram. */
   byUnit: boolean;
+  /** Món chưa có trong kho: chỉ thêm vào kho khi lưu bữa ăn. */
+  fresh?: Food;
+  /** Lần nhờ AI đã đọc ra dòng này; đọc lại lần nào thì chỉ thay dòng của lần đó. */
+  ask?: string;
+  unsure?: boolean;
 }
 
 function toRow(foods: Food[], { food: id, grams }: FoodAmount): Row {
@@ -45,31 +47,42 @@ function toRow(foods: Food[], { food: id, grams }: FoodAmount): Row {
   };
 }
 
+/** Dòng cho món AI đọc được; món mới giữ tạm trong form nên bỏ ngang thì kho không bị thừa món. */
+function aiRow(foods: Food[], read: ReadFood, ask: string): Row {
+  const fresh = 'newFood' in read ? { id: uid(), ...toFood(read.newFood) } : undefined;
+  const item = 'item' in read ? read.item : { food: fresh!.id, grams: read.newFood.gram };
+  return {
+    ...toRow(fresh ? [fresh] : foods, item),
+    ask,
+    unsure: read.unsure,
+    ...(fresh && { fresh }),
+  };
+}
+
 interface FoodSearchProps {
   onAdd: (items: FoodAmount[]) => void;
+  reading: boolean;
+  /** Nhờ AI đọc câu đang gõ và ảnh; trả về phần chữ nên giữ lại trong ô, null khi chưa đọc được. */
+  onAskAi: (text: string, file?: File) => Promise<string | null>;
   /** Món đã chọn: nằm trên gợi ý sẵn có, nhưng dưới kết quả đang tìm. */
   children?: ReactNode;
 }
 
-function FoodSearch({ onAdd, children }: FoodSearchProps) {
+function FoodSearch({ onAdd, reading, onAskAi, children }: FoodSearchProps) {
   const allFoods = useData((d) => d.foods);
   const meals = useData((d) => d.meals);
   const [text, setText] = useState('');
   const signedIn = useSync((s) => Boolean(s.email));
-  const [reading, setReading] = useState(false);
-  const photoRef = useRef<HTMLInputElement>(null);
-  const [newFoods, setNewFoods] = useState<NewFood[]>([]);
   const foods = useMemo(() => allFoods.filter((f) => !f.hidden), [allFoods]);
   const usage = useMemo(() => countUsage(meals.slice(-100).map((m) => m.food)), [meals]);
 
-  const many = splitFoods(text).length > 1;
-  const parsed = many ? parseFoods(text, foods, usage) : null;
-  const { query, quantity, metric } = parseAmount(text);
+  const read = parseFoods(text, foods, usage);
+  const many = read.items.length + read.unknown.length > 1;
+  const parsed = many ? read : null;
+  const { query, matches } = matchFoods(text, foods, usage, (f) => f.category ?? '');
   const results = many
     ? []
-    : search(foods, query, (f) => f.category ?? '', usage)
-        .slice(0, 6)
-        .map((food) => ({ food, grams: gramsFor(food, quantity, metric) }));
+    : matches.slice(0, 6).map((x) => ({ food: findFood(foods, x.food), grams: x.grams }));
 
   const add = (items: FoodAmount[]) => {
     if (!items.length) return;
@@ -82,24 +95,8 @@ function FoodSearch({ onAdd, children }: FoodSearchProps) {
     );
 
   const askAi = async (file?: File) => {
-    setReading(true);
-    try {
-      const photo = file && (await shrinkPhoto(file).catch(() => null));
-      if (photo === null) return toast('Không đọc được ảnh này');
-      const result = await readMeal(text.trim(), photo);
-      add(result.items);
-      setNewFoods(result.newFoods);
-      if (result.items.length || result.newFoods.length) setText('');
-      else toast('AI không nhận ra món nào');
-    } catch (error) {
-      toast(aiErrorText(error));
-    } finally {
-      setReading(false);
-    }
-  };
-  const acceptNew = (food: NewFood) => {
-    onAdd([{ food: addFood({ ...food, category: 'Món ăn' }), grams: food.gram }]);
-    setNewFoods((all) => all.filter((x) => x !== food));
+    const left = await onAskAi(text.trim(), file);
+    if (left !== null) setText(left);
   };
 
   const typing = Boolean(text.trim());
@@ -167,48 +164,107 @@ function FoodSearch({ onAdd, children }: FoodSearchProps) {
                 {reading ? 'AI đang đọc…' : 'Nhờ AI đọc câu này'}
               </Button>
             )}
-            <Button icon="camera" disabled={reading} onClick={() => photoRef.current?.click()}>
-              {reading && !typing ? 'AI đang xem ảnh…' : 'Ảnh bữa ăn'}
-            </Button>
-            <input
-              ref={photoRef}
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                // Xoá để chọn lại đúng ảnh đó vẫn được.
-                e.target.value = '';
-                if (file) void askAi(file);
-              }}
-            />
+            <PhotoButton disabled={reading} onPick={(file) => void askAi(file)}>
+              Chụp món ăn
+            </PhotoButton>
           </div>
         )}
         {typing && list}
-        {newFoods.length > 0 && (
-          <div className="ai-new" role="status">
-            <p className="subtext">Chưa có trong kho. Số liệu do AI ước tính, chạm để thêm:</p>
-            <div className="food-results">
-              {newFoods.map((food) => (
-                <button type="button" key={food.name} onClick={() => acceptNew(food)}>
-                  <span className="grow">
-                    <b>{food.name}</b>
-                    <small>
-                      {fmt(food.gram)} g/ml · {fmt(food.kcal)} kcal · {fmt(food.p, 1)}g đạm ·{' '}
-                      {money(food.price)}
-                    </small>
-                  </span>
-                  <Icon name="plus" />
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
       {children}
       {!typing && list}
     </>
   );
+}
+
+/** Nút chụp hoặc chọn một ảnh. */
+export function PhotoButton({
+  disabled,
+  onPick,
+  children,
+}: {
+  disabled?: boolean;
+  onPick: (file: File) => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <Button icon="camera" disabled={disabled} onClick={() => ref.current?.click()}>
+        {children}
+      </Button>
+      <input
+        ref={ref}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          // Xoá để chọn lại đúng ảnh đó vẫn được.
+          e.target.value = '';
+          if (file) onPick(file);
+        }}
+      />
+    </>
+  );
+}
+
+/** Ảnh và câu đã nhờ AI đọc, cùng chỗ để nói lại khi AI đọc chưa đúng. */
+function AiReadPanel({
+  photo,
+  reading,
+  count,
+  onFix,
+}: {
+  photo?: string;
+  reading: boolean;
+  /** Số món AI đọc được còn trong form. */
+  count: number;
+  onFix: (said: string) => Promise<boolean>;
+}) {
+  const [said, setSaid] = useState('');
+  const fix = async () => {
+    if (said.trim() && !reading && (await onFix(said.trim()))) setSaid('');
+  };
+  return (
+    <div className="ai-read">
+      {photo && <img src={photo} alt="Ảnh bữa ăn đã chọn" />}
+      <div className="grow">
+        <p role="status">
+          {reading
+            ? photo
+              ? 'AI đang xem ảnh…'
+              : 'AI đang đọc…'
+            : count
+              ? `AI đọc được ${count} món, xem lại rồi bấm Lưu. Sai thì ghi lại, ví dụ “là bún cá”.`
+              : 'AI chưa nhận ra món nào. Tả thêm ở ô dưới rồi đọc lại, hoặc chụp ảnh khác.'}
+        </p>
+        <div className="ai-fix">
+          <input
+            aria-label="Nói cho AI chỗ chưa đúng"
+            placeholder="Sai chỗ nào?"
+            value={said}
+            onChange={(e) => setSaid(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              // Enter ở đây là đọc lại, không phải lưu bữa ăn.
+              e.preventDefault();
+              void fix();
+            }}
+          />
+          <Button small icon="bot" disabled={reading || !said.trim()} onClick={() => void fix()}>
+            Đọc lại
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface Asked {
+  key: string;
+  text: string;
+  photo?: string;
 }
 
 interface MealFormProps {
@@ -218,12 +274,18 @@ interface MealFormProps {
   /** Bữa và các món điền sẵn, ví dụ khi chép bữa cũ. */
   mealType?: string;
   items?: FoodAmount[];
+  /** Ảnh vừa chụp ở nơi khác: mở form là AI đọc luôn. */
+  photo?: File;
 }
 
-export function MealForm({ meal, date, mealType, items = [] }: MealFormProps) {
-  const foods = useData((d) => d.foods);
+export function MealForm({ meal, date, mealType, items = [], photo }: MealFormProps) {
+  const stored = useData((d) => d.foods);
   const combos = useData((d) => d.combos);
-  const [rows, setRows] = useState(() => (meal ? [meal] : items).map((x) => toRow(foods, x)));
+  const [rows, setRows] = useState(() => (meal ? [meal] : items).map((x) => toRow(stored, x)));
+  const [reading, setReading] = useState(false);
+  /** Lần nhờ AI gần nhất, giữ lại để đọc lại đúng ảnh và câu đó. */
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const foods = useMemo(() => [...stored, ...rows.flatMap((r) => r.fresh ?? [])], [stored, rows]);
 
   const gramsOf = (row: Row) =>
     Math.round(
@@ -238,19 +300,84 @@ export function MealForm({ meal, date, mealType, items = [] }: MealFormProps) {
   const add = (added: FoodAmount[]) =>
     setRows((all) => [...all, ...added.map((x) => toRow(foods, x))]);
 
+  /** Trả về các món AI thấy mà không ghi được; null khi đọc không xong. */
+  const readWithAi = async (source: Asked, fix?: Correction) => {
+    setReading(true);
+    setAsked(source);
+    try {
+      const { found, missed } = await readMeal(source.text, source.photo, fix);
+      if (!found.length && fix) {
+        toast('AI chưa đọc lại được, các món cũ vẫn giữ nguyên');
+        return null;
+      }
+      const read = found.map((x) => aiRow(stored, x, source.key));
+      // Đọc lại thì thay kết quả cũ của AI, món tự thêm thì giữ.
+      setRows((all) => [...all.filter((r) => !fix || r.ask !== source.key), ...read]);
+      if (missed.length) toast(`AI chưa ghi được: ${missed.join(', ')}`);
+      return missed;
+    } catch (error) {
+      toast(aiErrorText(error));
+      return null;
+    } finally {
+      setReading(false);
+    }
+  };
+  const askAi = async (text: string, file?: File) => {
+    if (reading) return null;
+    setReading(true);
+    const shrunk = file && (await shrinkPhoto(file).catch(() => null));
+    if (shrunk === null) {
+      setReading(false);
+      toast('Không đọc được ảnh này');
+      return null;
+    }
+    const missed = await readWithAi({ key: uid(), text, photo: shrunk });
+    return missed && missed.join(', ');
+  };
+  const fixAi = async (said: string) => {
+    const before = rows
+      .filter((r) => r.ask === asked!.key)
+      .map((r) => `${findFood(foods, r.food).name} ${fmt(gramsOf(r))} g`)
+      .join(', ');
+    return (await readWithAi(asked!, { before, said })) !== null;
+  };
+  const started = useRef(false);
+  useEffect(() => {
+    if (!photo || started.current) return;
+    started.current = true;
+    void askAi('', photo);
+  });
+
   return (
     <FormModal
       title={meal ? 'Sửa bữa ăn' : 'Ghi bữa ăn'}
       submitLabel={rows.length > 1 ? `Lưu ${rows.length} món` : 'Lưu'}
       onSubmit={(v) => {
+        if (reading) return toast('Chờ AI đọc xong đã');
         if (!rows.length) return toast('Hãy thêm ít nhất một món');
         if (amounts.some((x) => x.grams <= 0)) return toast('Khối lượng phải lớn hơn 0');
-        logMeal(v.date, v.meal, amounts, meal?.id);
+        // Món mới vào kho cùng lúc với bữa ăn, nên lần sau gõ tên là có.
+        const byName = new Map<string, string>();
+        const created = new Map<string, string>();
+        for (const { fresh } of rows) {
+          if (!fresh) continue;
+          const { id, ...food } = fresh;
+          const name = food.name.toLowerCase();
+          // Hai ảnh cùng có một món mới thì chỉ thêm một lần.
+          if (!byName.has(name)) byName.set(name, addFood(food));
+          created.set(id, byName.get(name)!);
+        }
+        const saved = amounts.map((x) => ({ ...x, food: created.get(x.food) ?? x.food }));
+        logMeal(v.date, v.meal, saved, meal?.id);
         const comboName = v.combo?.trim();
-        if (comboName) saveItem('combos', undefined, { name: comboName, items: amounts });
+        if (comboName) saveItem('combos', undefined, { name: comboName, items: saved });
         setUi({ nutritionDate: v.date });
         closeModal();
-        toast(comboName ? `Đã lưu bữa ăn và mẫu “${comboName}”` : 'Đã lưu bữa ăn');
+        const more = [
+          comboName && `mẫu “${comboName}”`,
+          byName.size > 0 && `${byName.size} món mới vào kho`,
+        ].filter(Boolean);
+        toast(['Đã lưu bữa ăn', ...more].join(', '));
       }}
     >
       <div className="form-grid">
@@ -271,7 +398,15 @@ export function MealForm({ meal, date, mealType, items = [] }: MealFormProps) {
           ))}
         </div>
       )}
-      <FoodSearch onAdd={add}>
+      {asked && (
+        <AiReadPanel
+          photo={asked.photo}
+          reading={reading}
+          count={rows.filter((r) => r.ask === asked.key).length}
+          onFix={fixAi}
+        />
+      )}
+      <FoodSearch onAdd={add} reading={reading} onAskAi={askAi}>
         {rows.length > 0 && (
           <div className="meal-rows">
             {rows.map((row) => {
@@ -286,6 +421,17 @@ export function MealForm({ meal, date, mealType, items = [] }: MealFormProps) {
                       {fmt((grams / food.gram) * food.p, 1)}g đạm
                       {row.byUnit && ` · ${fmt(grams, 1)} g/ml`}
                     </small>
+                    {(row.fresh || row.unsure) && (
+                      <small className={row.unsure ? 'warn' : ''}>
+                        {[
+                          row.unsure && 'AI chưa chắc, xem lại giúp',
+                          row.fresh && 'món mới, lưu xong sẽ có trong kho',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+                          .replace(/^./, (c) => c.toUpperCase())}
+                      </small>
+                    )}
                   </div>
                   <input
                     aria-label={`Lượng ${food.name}`}

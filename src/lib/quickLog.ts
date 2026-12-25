@@ -1,5 +1,5 @@
 import type { Food, Meal, RecoveryMetric, RecoveryValues } from '@/types';
-import { parseAmount, parseFoods, splitFoods, type FoodAmount } from './foodText';
+import { matchFoods, splitAmounts, splitFoods, type FoodAmount } from './foodText';
 import { readMealParts, writeMealPart, type MealPart } from './mealWords';
 import { WHOLE_BODY } from './readiness';
 import { normalize } from './search';
@@ -121,18 +121,20 @@ export function parseQuick(text: string, foods: Food[], usage?: Map<string, numb
 
   const pieces = splitFoods(foodText).filter((part) => {
     // "72,4kg" đứng một mình là cân nặng.
-    const { query, quantity } = parseAmount(part);
-    const weight = quantity !== null && !query && /kg$/i.test(part) ? quantity / 1000 : 0;
+    const alone = part.match(/^(\d+(?:[.,]\d+)?)\s*kg$/i);
+    const weight = alone ? Number(alone[1].replace(',', '.')) : 0;
     if (!inRange('weight', weight)) return true;
     vitals.weight = weight;
     return false;
   });
-  const parts = readMealParts(pieces);
+  const parts = readMealParts(pieces).flatMap((part) =>
+    splitAmounts(part.text, foods, usage).map((x) => ({ ...part, text: x })),
+  );
   const read: QuickFood[] = [];
   const missed: string[] = [];
   for (const { text: name, ...when } of parts) {
-    const { items } = parseFoods(name, foods, usage);
-    if (items.length) read.push(...items.map((x) => ({ ...x, ...when })));
+    const { query, matches } = matchFoods(name, foods, usage);
+    if (query && matches.length) read.push({ ...matches[0], ...when });
     else missed.push(writeMealPart({ text: name, ...when }));
   }
   return {

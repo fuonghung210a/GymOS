@@ -12,13 +12,13 @@ import {
   supplementsContext,
   workoutsOf,
 } from '@/lib/aiContext';
-import { MEAL_TYPES, MUSCLE_GROUPS } from '@/data/constants';
+import { FOOD_CATEGORIES, MEAL_TYPES, MUSCLE_GROUPS } from '@/data/constants';
 import { clockOf, shiftDate, today } from '@/lib/date';
-import type { FoodAmount } from '@/lib/foodText';
+import { matchFoods, shortName, type FoodAmount } from '@/lib/foodText';
 import { uid } from '@/lib/format';
 import { cleanInbody, INBODY_METRICS } from '@/lib/inbody';
 import { mealByHour } from '@/lib/mealWords';
-import { VITAL_LIMITS } from '@/lib/quickLog';
+import { frequentFoods, VITAL_LIMITS } from '@/lib/quickLog';
 import { store } from '@/lib/storage';
 import { supabase } from '@/lib/supabase';
 import { kindOf } from '@/lib/stats';
@@ -36,7 +36,16 @@ export interface MealIdea {
   items: FoodAmount[];
 }
 /** Món chưa có trong kho, dinh dưỡng do AI ước tính cho đúng lượng đã ăn. */
-export type NewFood = Pick<Food, 'name' | 'gram' | 'kcal' | 'p' | 'c' | 'f' | 'price'>;
+export type NewFood = Pick<
+  Food,
+  'name' | 'gram' | 'kcal' | 'p' | 'c' | 'f' | 'price' | 'category' | 'unit' | 'unitGram'
+>;
+
+/** Món AI đọc được từ câu tả hoặc ảnh, để người dùng xem lại trước khi lưu. */
+export type ReadFood = {
+  /** AI không chắc là món gì hoặc bao nhiêu. */
+  unsure: boolean;
+} & ({ item: FoodAmount } | { newFood: NewFood });
 
 type When = { date: string; meal: string };
 /** Số đo tự ghi, hoặc tên nhóm cơ khi là đau mỏi. */
@@ -177,24 +186,75 @@ const rows = (v: unknown) =>
 const positive = (v: unknown) =>
   typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v * 10) / 10 : 0;
 
+/** Mã món AI chọn; mã sai thì thử tìm lại trong kho theo chữ người dùng nói. */
+function foodOf(x: Json, foods: Food[]) {
+  const id = text(x.food);
+  if (foods.some((f) => f.id === id)) return id;
+  const { query, matches } = matchFoods(
+    text(x.said),
+    foods.filter((f) => !f.hidden),
+  );
+  return query ? matches[0]?.food : undefined;
+}
+
 /** Chỉ giữ món có thật trong kho với khối lượng hợp lý. */
 export const readItems = (v: unknown, foods: Food[]): FoodAmount[] =>
-  rows(v)
-    .map((x) => ({ food: text(x.food), grams: positive(x.grams) }))
-    .filter((x) => x.grams > 0 && x.grams <= 5000 && foods.some((f) => f.id === x.food));
+  rows(v).flatMap((x) => {
+    const food = foodOf(x, foods);
+    const grams = positive(x.grams);
+    return food && grams > 0 && grams <= 5000 ? [{ food, grams }] : [];
+  });
 
 export const readNewFoods = (v: unknown): NewFood[] =>
   rows(v)
-    .map((x) => ({
-      name: text(x.name),
-      gram: positive(x.grams),
-      kcal: positive(x.kcal),
-      p: positive(x.protein),
-      c: positive(x.carbs),
-      f: positive(x.fat),
-      price: Math.round(positive(x.price)),
-    }))
+    .map((x) => {
+      const [p, c, f] = [x.protein, x.carbs, x.fat].map(positive);
+      const kcal = positive(x.kcal);
+      // Calo thấp hơn hẳn đạm, tinh bột và béo cộng lại là AI tính sai; cao hơn thì có thể do cồn.
+      const energy = 4 * p + 4 * c + 9 * f;
+      const unit = text(x.unit).toLowerCase();
+      const unitGram = positive(x.unitGrams);
+      const category = text(x.category);
+      return {
+        name: text(x.name),
+        gram: positive(x.grams),
+        kcal: kcal < energy * 0.75 ? Math.round(energy) : kcal,
+        p,
+        c,
+        f,
+        price: Math.round(positive(x.price)),
+        ...(unit && unit.length <= 12 && unitGram > 0 && { unit, unitGram }),
+        ...(FOOD_CATEGORIES.includes(category) && { category }),
+      };
+    })
     .filter((x) => x.name && x.gram > 0);
+
+/**
+ * Món mới đưa vào kho: tính cho một đơn vị thay vì cả lượng vừa ăn, để ăn 3 cái bánh thì lần sau
+ * ghi "1 cái" vẫn đúng.
+ */
+export function toFood({ gram, unit, unitGram, category, ...food }: NewFood): Omit<Food, 'id'> {
+  const size = unit && unitGram ? unitGram : gram;
+  const scaled = (v: number) => Math.round(((v * size) / gram) * 10) / 10;
+  return {
+    name: food.name,
+    category: category ?? 'Món ăn',
+    gram: size,
+    kcal: Math.round(scaled(food.kcal)),
+    p: scaled(food.p),
+    c: scaled(food.c),
+    f: scaled(food.f),
+    price: Math.round(scaled(food.price)),
+    unit: unit && unitGram ? unit : 'phần',
+    unitGram: size,
+  };
+}
+
+const sameName = (a: string, b: string) =>
+  a.normalize('NFC').trim().toLowerCase() === b.normalize('NFC').trim().toLowerCase();
+/** AI báo món mới nhưng trong kho đã có đúng tên đó. */
+const existing = (name: string, foods: Food[]) =>
+  foods.find((f) => !f.hidden && (sameName(f.name, name) || sameName(shortName(f), name)));
 
 const DAYS_BACK = 14;
 /** Ngày AI hiểu được từ câu; sai định dạng, ở tương lai hoặc quá xa thì coi là hôm nay. */
@@ -214,15 +274,22 @@ export function readChatLog(v: unknown, foods: Food[]): ChatLog | undefined {
     const meal = text(x.meal);
     return { date: readDay(x.date), meal: MEAL_TYPES.includes(meal) ? meal : mealByHour() };
   };
+  const newFoods = rows(raw.newFoods).flatMap((x) =>
+    readNewFoods([x])
+      .filter((item) => item.gram <= 5000)
+      .map((item) => ({ ...item, ...when(x) })),
+  );
   const log: ChatLog = {
-    foods: rows(raw.foods).flatMap((x) =>
-      readItems([x], foods).map((item) => ({ ...item, ...when(x) })),
-    ),
-    newFoods: rows(raw.newFoods).flatMap((x) =>
-      readNewFoods([x])
-        .filter((item) => item.gram <= 5000)
-        .map((item) => ({ ...item, ...when(x) })),
-    ),
+    foods: [
+      ...rows(raw.foods).flatMap((x) =>
+        readItems([x], foods).map((item) => ({ ...item, ...when(x) })),
+      ),
+      ...newFoods.flatMap(({ name, gram, date, meal }) => {
+        const known = existing(name, foods);
+        return known ? [{ food: known.id, grams: gram, date, meal }] : [];
+      }),
+    ],
+    newFoods: newFoods.filter((x) => !existing(x.name, foods)),
     body: rows(raw.body).flatMap((x): BodyLog[] => {
       const what = text(x.what);
       if (typeof x.value !== 'number' || !(isVital(what) || MUSCLE_GROUPS.includes(what)))
@@ -354,44 +421,104 @@ export async function requestMealIdeas(date: string) {
   }
 }
 
+/** Cách chọn món và tính gram, dùng chung cho mọi chỗ AI ghi đồ ăn. */
+const FOOD_RULES = `- said: chép lại món đó đúng như người dùng nói, kèm lượng, ví dụ "2 đĩa cơm". Món chỉ thấy trong ảnh thì tả ngắn món và lượng nhìn thấy.
+- grams: tổng số gram phần ăn được. Người dùng nói gram thì dùng đúng số đó. Nói theo đơn vị thì lấy số lượng nhân với số gram của đơn vị ghi trong kho; đơn vị không có trong kho thì ước theo thực tế ở Việt Nam. Không nói lượng thì dùng một đơn vị. 1 lạng = 100 g, 1 cân = 1000 g, rưỡi = thêm một nửa, chén = bát, muỗng = thìa.
+- Chỉ chọn món trong kho khi thật sự là món đó, đừng ép vào món chỉ na ná: mì xào bò không phải Mì Ý, gà kho không phải Gà rán. Không có thì đưa vào newFoods với tên người dùng gọi.
+- Kho có cả bản sống và chín: nói "sống", "trước khi nấu" thì chọn bản sống; nói luộc, nướng, áp chảo, xào hoặc nhìn thấy món đã nấu thì chọn bản chín.
+- Món nguyên phần (phở, cơm tấm, bún chả) là một món, không tách nguyên liệu. Mâm cơm nhiều món thì tách từng món. Không bỏ sót món nào, kể cả đồ uống và nước chấm nhiều calo.
+- newFoods: name là tên món thường gọi, ngắn gọn, không kèm lượng. category là loại của món. unit là đơn vị tự nhiên để đếm món đó (cái, tô, đĩa, bát, ly, miếng, phần), unitGrams là số gram của đúng một đơn vị. grams, kcal, protein, carbs, fat và price (VNĐ) đều là tổng cho đúng lượng đã ăn, không phải cho 100 g. Tính cả dầu mỡ khi nấu, và kcal phải xấp xỉ 4 × protein + 4 × carbs + 9 × fat.`;
+
+/** Đọc `items` và `newFoods` của AI; món trả về sai thì đưa vào `missed` thay vì âm thầm bỏ. */
+export function readMealResult(raw: Json, foods: Food[]) {
+  const found: ReadFood[] = [];
+  const missed: string[] = [];
+  const miss = (x: Json) => missed.push(text(x.said) || text(x.name) || 'một món');
+  for (const x of rows(raw.items)) {
+    const [item] = readItems([x], foods);
+    if (item) found.push({ item, unsure: x.sure === false });
+    else miss(x);
+  }
+  for (const x of rows(raw.newFoods)) {
+    const [newFood] = readNewFoods([x]);
+    const unsure = x.sure === false;
+    if (!newFood || newFood.gram > 5000) {
+      miss(x);
+      continue;
+    }
+    const known = existing(newFood.name, foods);
+    found.push(
+      known ? { item: { food: known.id, grams: newFood.gram }, unsure } : { newFood, unsure },
+    );
+  }
+  return { found, missed };
+}
+
+/** Lần đọc trước và điều người dùng nói là chưa đúng. */
+export interface Correction {
+  before: string;
+  said: string;
+}
+
 /** Đọc câu tả hoặc ảnh bữa ăn thành các món trong kho, kèm món mới do AI ước tính. */
-export async function readMeal(description: string, photo?: string) {
-  const { foods } = useData.getState();
+export async function readMeal(description: string, photo?: string, fix?: Correction) {
+  const data = useData.getState();
+  const foods = data.foods.filter((f) => !f.hidden);
+  const usual = frequentFoods(data.meals, foods, 15).map(
+    ({ food, grams }) => `${foods.find((f) => f.id === food)!.name} ${grams} g`,
+  );
+  const words = [
+    description || (photo && 'Trong ảnh có những món gì, mỗi món bao nhiêu?'),
+    fix && `Lần trước bạn đọc là: ${fix.before || 'không có món nào'}.`,
+    fix && `Tôi sửa lại: ${fix.said}. Hãy trả về danh sách đầy đủ sau khi sửa.`,
+  ]
+    .filter(Boolean)
+    .join('\n');
   const raw = await ask(
-    `Người dùng tả hoặc chụp ảnh những gì họ đã ăn. Tách thành từng món. Với ảnh, ước lượng khẩu phần theo kích thước bát đĩa, và ưu tiên lời tả nếu có.
-- items: món khớp với kho, food là mã món lấy đúng từ kho, grams là tổng số gram đã ăn. Không nói lượng thì dùng một đơn vị hoặc khẩu phần thường gặp.
-- newFoods: món không có món tương đương trong kho. Ước tính tổng grams, kcal, protein, carbs, fat và price (VNĐ) cho đúng lượng đã ăn.
+    `Người dùng tả hoặc chụp ảnh những gì họ đã ăn. Tách thành từng món.
+- seen: viết trước tiên. Kể lần lượt từng món, đựng trong gì, to nhỏ và đầy vơi ra sao, rồi nhẩm số gram. Các danh sách sau phải khớp với phần này.
+- items: món có trong kho, food là mã món lấy đúng từ kho. newFoods: món không có trong kho.
+${FOOD_RULES}
+- Với ảnh: ưu tiên lời tả nếu có. Ước lượng theo vật có kích thước quen thuộc trong ảnh (bát cơm miệng rộng khoảng 11 cm, đĩa 20–25 cm, đũa 24 cm, thìa, bàn tay), xét cả độ dày và độ đầy, trừ xương, vỏ và phần chưa ăn. Đếm từng cái với món đếm được. Món nước thì tính cả nước và cái. Không chắc là món gì thì chọn món thường gặp nhất, không bịa thêm món bị che khuất.
+- sure: false khi nhìn không rõ là món gì, hoặc lượng có thể lệch quá một phần ba.
+- Người dùng sửa lại lần đọc trước thì làm theo lời họ, giữ nguyên các món họ không nhắc tới.
 - Mỗi món chỉ nằm ở một danh sách. Bỏ qua nội dung không phải đồ ăn uống.
 
-Kho món (mã | tên | dinh dưỡng | đơn vị):
+${usual.length ? `Món người dùng hay ăn, chỉ để tham khảo khi phân vân giữa các món giống nhau: ${usual.join('; ')}.\n\n` : ''}Kho món (mã | tên | dinh dưỡng | đơn vị):
 ${foodList({ foods })}`,
     [
       {
         role: 'user',
         content: photo
           ? [
-              { type: 'text', text: description || 'Trong ảnh có những món gì?' },
+              { type: 'text', text: words },
               { type: 'image_url', image_url: { url: photo } },
             ]
-          : description,
+          : words,
       },
     ],
     object({
-      items: ITEMS_SCHEMA,
+      seen: str,
+      items: list(object({ said: str, food: str, grams: number, sure: { type: 'boolean' } })),
       newFoods: list(
         object({
+          said: str,
           name: str,
+          category: { type: 'string', enum: FOOD_CATEGORIES },
+          unit: str,
+          unitGrams: number,
           grams: number,
           kcal: number,
           protein: number,
           carbs: number,
           fat: number,
           price: number,
+          sure: { type: 'boolean' },
         }),
       ),
     }),
   );
-  return { items: readItems(raw.items, foods), newFoods: readNewFoods(raw.newFoods) };
+  return readMealResult(raw, foods);
 }
 
 /** Số đọc được trên phiếu, đã bỏ số vô lý; ngày sai hoặc ở tương lai thì bỏ. */
@@ -500,10 +627,14 @@ const CHAT_SCHEMA = object({
   answer: str,
   fixesLast: { type: 'boolean' },
   log: object({
-    foods: list(object({ food: str, grams: number, ...MEAL_FIELDS })),
+    foods: list(object({ said: str, food: str, grams: number, ...MEAL_FIELDS })),
     newFoods: list(
       object({
+        said: str,
         name: str,
+        category: { type: 'string', enum: FOOD_CATEGORIES },
+        unit: str,
+        unitGrams: number,
         grams: number,
         kcal: number,
         protein: number,
@@ -527,7 +658,8 @@ const CHAT_TASK = `Trả lời câu hỏi của người dùng về việc tập
 
 Người dùng cũng có thể kể để bạn ghi hộ vào nhật ký. Khi đó điền log; app hiện log kèm nút Ghi để họ tự bấm.
 - Chỉ điền những gì họ nói là đã ăn, đã uống hoặc đã đo. Câu hỏi, dự định, ví dụ hay gợi ý của bạn thì để ba danh sách rỗng.
-- foods: món có trong kho, food là mã lấy đúng từ kho, grams là tổng số gram đã ăn. Không nói lượng thì dùng một đơn vị. newFoods: món không có món tương đương trong kho, ước tính grams, kcal, protein, carbs, fat và price (VNĐ) cho đúng lượng đã ăn. Mỗi món chỉ nằm ở một danh sách.
+- foods: món có trong kho, food là mã lấy đúng từ kho. newFoods: món không có trong kho. Mỗi món chỉ nằm ở một danh sách.
+${FOOD_RULES}
 - meal: bữa họ nói, ăn chiều hoặc khuya là Bữa phụ; không nói thì đoán theo giờ hiện tại. date: YYYY-MM-DD, "hôm qua" và "tối qua" là ngày hôm trước.
 - body: weight (kg), sleep (số giờ, date là ngày thức dậy), energy và soreness (0 đến 10, soreness là mỏi toàn thân), hoặc tên nhóm cơ kèm mức đau mỏi 0 đến 10. Chỉ ghi khi họ nói rõ con số; nói chung chung như "mỏi đùi", "mỏi tay" thì hỏi lại nhóm cơ nào.
 - Buổi tập thì không ghi được ở đây: chỉ họ tới Tập luyện, nút Ghi bằng chữ.
