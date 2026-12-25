@@ -1,9 +1,6 @@
 import { useState } from 'react';
 import { Card, Empty } from '@/components/ui';
-import { dateLabel } from '@/lib/date';
-import { fmt } from '@/lib/format';
-import type { Lift, LiftStatus } from '@/lib/insights';
-import { setLabel } from '@/lib/stats';
+import { gainText, journey, type Lift, type LiftStatus } from '@/lib/insights';
 
 const STATUS: Record<LiftStatus, { text: string; className: string }> = {
   up: { text: 'Đang lên', className: 'pos' },
@@ -17,7 +14,7 @@ const SHORT = 6;
 export function LiftTable({
   lifts,
   title = 'Từng bài trong 6 tuần',
-  sub = 'Set tốt nhất, gộp cả mức tạ lẫn số lần',
+  sub = 'So set tốt nhất, gộp mức tạ và số lần. Sức giữ nguyên mà tập được nhiều hơn cũng là đang lên.',
   empty = 'Chưa có buổi tập nào trong 6 tuần qua.',
 }: {
   lifts: Lift[];
@@ -31,21 +28,16 @@ export function LiftTable({
       {!lifts.length && <Empty>{empty}</Empty>}
       <ul className="lifts">
         {(all ? lifts : lifts.slice(0, SHORT)).map((l) => {
-          const first = l.sessions[0];
-          const last = l.sessions.at(-1)!;
           const { text, className } = STATUS[l.status];
           return (
             <li key={l.exercise.id || l.exercise.name}>
               <b>{l.exercise.name}</b>
               <span className={className}>
                 {text}
-                {l.status !== 'new' && ` ${l.change > 0 ? '+' : ''}${fmt(l.change, 1)}%`}
+                {l.status !== 'new' && ` ${gainText(l)}`}
               </span>
               <small>
-                {l.sessions.length > 1
-                  ? `${setLabel(first.set)} (${dateLabel(first.date)}) đến ${setLabel(last.set)} (${dateLabel(last.date)})`
-                  : `${setLabel(last.set)} (${dateLabel(last.date)})`}
-                , {l.sessions.length} buổi
+                {journey(l)}, {l.sessions.length} buổi
               </small>
             </li>
           );

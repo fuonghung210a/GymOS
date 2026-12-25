@@ -4,7 +4,16 @@ import { dateLabel, shiftDate, today, weekdayOf } from './date';
 import { foodDays, proteinOptions } from './foodCost';
 import { servingText } from './foodText';
 import { fmt, money } from './format';
+import { isAssisted } from './load';
 import { dayNumber, mean, median, slope, sum } from './math';
+import {
+  comparable,
+  compareMuscles,
+  isFew,
+  MIN_GROUPS,
+  WEEKLY_SETS,
+  type MuscleState,
+} from './muscleCompare';
 import { bedtime, hoursLabel, SLEEP_TARGET } from './readiness';
 import { closestInWeek, MIN_SESSIONS, sorenessPattern } from './soreness';
 import {
@@ -47,11 +56,13 @@ export interface Gap {
 
 const WEEKS = 4;
 export const PERIOD = WEEKS * 7;
-/** Số set mỗi tuần cho một nhóm cơ, khoảng thường được khuyên khi muốn tăng cơ. */
-export const WEEKLY_SETS = [10, 20] as const;
 
 const names = (items: string[]) => items.join(', ').replace(/, ([^,]*)$/, ' và $1');
-const signed = (v: number, digits = 1) => `${v > 0 ? '+' : ''}${fmt(v, digits)}`;
+/** "+4,2"; quá nhỏ để thấy sau khi làm tròn thì chỉ là "0". */
+export const signed = (v: number, digits = 1) => {
+  const rounded = Number(v.toFixed(digits)) || 0;
+  return `${rounded > 0 ? '+' : ''}${fmt(rounded, digits)}`;
+};
 
 const within = <T extends { date: string }>(items: T[], date: string, days: number) => {
   const from = shiftDate(date, 1 - days);
@@ -60,34 +71,96 @@ const within = <T extends { date: string }>(items: T[], date: string, days: numb
 
 // --- Tập ---
 
-/** Sức của một set, gộp tạ và số lần (Epley); chỉ dùng để so trong cùng một bài. */
-function power(s: WorkoutSet, e: Exercise) {
-  if (kindOf(e) !== 'weight') return s.reps;
-  return s.reps > 0 ? s.weight * (1 + (Math.min(s.reps, 20) - 1) / 30) : 0;
+type Trained = Pick<AppData, 'workouts' | 'exercises'> & Partial<Pick<AppData, 'recovery'>>;
+
+interface Score {
+  /** Sức của set, gộp tạ và số lần (Epley); bài không tạ là số lần, bài giữ là số giây. */
+  power: number;
+  /** Sức theo cùng một thang cho mọi bài, để so các nhóm cơ; 0 với bài giữ theo giây. */
+  strength: number;
+  /** Tạ × số lần, để thấy tiến bộ nhờ thêm set hoặc thêm reps ở các set sau. */
+  work: number;
+}
+
+/** Phần cân nặng cơ thể phải nâng, ước chừng theo kiểu vận động. */
+const BODY_SHARE: Record<string, number> = {
+  'Vertical pull': 1,
+  'Vertical push': 1,
+  Squat: 0.85,
+  Lunge: 0.85,
+};
+const USUAL_WEIGHT = 65;
+
+/** Cách chấm điểm từng set; chỉ dùng để so trong cùng một bài. */
+function scorer(data: Trained): (s: WorkoutSet) => Score {
+  const body = byDateAsc(data.recovery ?? []).findLast((x) => x.weight)?.weight ?? USUAL_WEIGHT;
+  const sets = data.workouts.flatMap(completedSets);
+  // Có set đeo tạ thì cả bài tính theo tổng sức nặng, để so được với các buổi chưa đeo.
+  const loaded = new Set(sets.filter((s) => s.weight > 0).map((s) => s.ex));
+  return (s) => {
+    const e = findExercise(data.exercises, s.ex);
+    const kind = kindOf(e);
+    const curve = (limit: number) => (s.reps > 0 ? 1 + (Math.min(s.reps, limit) - 1) / 30 : 0);
+    if (kind === 'weight') {
+      const power = s.weight * curve(20);
+      return { power, strength: power, work: s.weight * s.reps };
+    }
+    if (!loaded.has(s.ex))
+      return { power: s.reps, strength: kind === 'time' ? 0 : curve(30), work: s.reps };
+    // Máy trợ lực mà để trống số kg thì không biết được đỡ bao nhiêu.
+    const known = !isAssisted(e) || s.weight > 0;
+    const own = body * (BODY_SHARE[e.pattern] ?? 0.6);
+    const load = known ? Math.max(0, own + (isAssisted(e) ? -s.weight : s.weight)) : 0;
+    const work = load * s.reps;
+    return kind === 'time'
+      ? { power: work, strength: 0, work }
+      : { power: load * curve(30), strength: load * curve(30), work };
+  };
 }
 
 export type LiftStatus = 'up' | 'flat' | 'down' | 'new';
 
 export interface Lift {
   exercise: Exercise;
-  sessions: { date: string; power: number; set: WorkoutSet }[];
-  /** Thay đổi theo đường xu hướng, phần trăm. */
+  /** `set` là set tốt nhất của buổi, `work` là tổng khối lượng, `count` là số set. */
+  sessions: {
+    date: string;
+    set: WorkoutSet;
+    count: number;
+    power: number;
+    strength: number;
+    work: number;
+  }[];
+  /** Thay đổi của set tốt nhất theo đường xu hướng, phần trăm. */
   change: number;
   status: LiftStatus;
+  /** Sức đứng yên nhưng tổng khối lượng tăng bằng này phần trăm: vẫn là đang lên. */
+  workGain?: number;
+  /** Thay đổi sức trong tối đa 4 tuần, so được giữa các bài; null với bài giữ theo giây. */
+  pace: number | null;
   /** Trung bình số lần còn dư sức của các set ở ba buổi cuối. */
   rir: number;
 }
 
 /** Sức của từng bài trong 6 tuần, bài tập nhiều buổi nhất lên trước. */
-export function lifts(data: Pick<AppData, 'workouts' | 'exercises'>, date = today()): Lift[] {
+export function lifts(data: Trained, date = today()): Lift[] {
+  const workouts = within(data.workouts, date, 42);
+  const score = scorer({ ...data, workouts });
   const byExercise = new Map<string, Lift['sessions']>();
   const efforts = new Map<string, number[]>();
-  for (const w of within(data.workouts, date, 42)) {
+  for (const w of workouts) {
     const best = new Map<string, Lift['sessions'][number]>();
     for (const set of completedSets(w)) {
-      const value = power(set, findExercise(data.exercises, set.ex));
-      if (value > (best.get(set.ex)?.power ?? 0))
-        best.set(set.ex, { date: w.date, power: value, set });
+      const { power, strength, work } = score(set);
+      if (power <= 0) continue;
+      const old = best.get(set.ex);
+      const top = old && old.power >= power ? old : { set, power, strength };
+      best.set(set.ex, {
+        ...top,
+        date: w.date,
+        count: (old?.count ?? 0) + 1,
+        work: (old?.work ?? 0) + work,
+      });
       efforts.set(set.ex, [...(efforts.get(set.ex) ?? []), set.rir]);
     }
     for (const [id, session] of best) byExercise.set(id, [...(byExercise.get(id) ?? []), session]);
@@ -95,44 +168,66 @@ export function lifts(data: Pick<AppData, 'workouts' | 'exercises'>, date = toda
 
   return [...byExercise]
     .map(([id, sessions]): Lift => {
-      const points = sessions.map((s) => ({ x: dayNumber(s.date), y: s.power }));
-      const span = points.at(-1)!.x - points[0].x;
-      const change = ((slope(points) * span) / mean(points.map((p) => p.y))) * 100;
+      const span = dayNumber(sessions.at(-1)!.date) - dayNumber(sessions[0].date);
+      /** Phần trăm thay đổi mỗi ngày theo đường xu hướng. */
+      const daily = (key: 'power' | 'strength' | 'work') => {
+        const points = sessions.map((s) => ({ x: dayNumber(s.date), y: s[key] }));
+        return (slope(points) / mean(points.map((p) => p.y))) * 100;
+      };
+      const change = daily('power') * span;
       const enough = sessions.length >= 3 && span >= 10;
-      const powers = points.map((p) => p.y);
+      const powers = sessions.map((s) => s.power);
       const recent = Math.max(...powers.slice(-3));
       const before = Math.max(0, ...powers.slice(0, -3));
       const stuck = sessions.length >= 5 && span >= 21 && recent <= before * 1.005;
-      const status: LiftStatus = !enough
+      const strong: LiftStatus = !enough
         ? 'new'
         : change <= -4
           ? 'down'
           : change >= 2.5 && !stuck
             ? 'up'
             : 'flat';
+      // So nửa sau với nửa đầu bằng trung vị, để một buổi tập vội không làm lệch.
+      const half = Math.floor(sessions.length / 2);
+      const works = sessions.map((s) => s.work);
+      const workGain = daily('work') * span;
+      const moreWork =
+        strong === 'flat' &&
+        change > -2.5 &&
+        workGain >= 10 &&
+        median(works.slice(-half)) >= median(works.slice(0, half)) * 1.08;
       return {
         exercise: findExercise(data.exercises, id),
         sessions,
         change,
-        status,
+        status: moreWork ? 'up' : strong,
+        ...(moreWork && { workGain }),
+        pace: sessions[0].strength > 0 ? daily('strength') * Math.min(span, PERIOD) : null,
         rir: mean((efforts.get(id) ?? []).slice(-9)),
       };
     })
     .sort((a, b) => b.sessions.length - a.sessions.length || b.change - a.change);
 }
 
-const journey = ({ sessions }: Lift) => {
-  const last = sessions.at(-1)!;
-  return `${setLabel(sessions[0].set)} (${dateLabel(sessions[0].date)}) đến ${setLabel(last.set)} (${dateLabel(last.date)})`;
+/** "60 × 8 (01/12) đến 65 × 8 (20/12)"; lên nhờ khối lượng thì kèm tổng số lần và số set. */
+export const journey = ({ sessions, workGain }: Lift) => {
+  const [first, last] = [sessions[0], sessions.at(-1)!];
+  const text = (s: Lift['sessions'][number]) =>
+    `${setLabel(s.set)}${workGain === undefined ? '' : `, ${s.count} set`} (${dateLabel(s.date)})`;
+  return first === last ? text(last) : `${text(first)} đến ${text(last)}`;
 };
 
-/** `ready` là các bài đã đủ sức tăng tạ: chúng có lời khuyên riêng nên không báo là chững. */
-function liftFindings(all: Lift[], ready: Set<string>): Finding[] {
+/** "+4,2%", hoặc "+30% khối lượng" khi sức giữ nguyên mà tập được nhiều hơn. */
+export const gainText = ({ change, workGain }: Lift) =>
+  workGain === undefined ? `${signed(change)}%` : `${signed(workGain, 0)}% khối lượng`;
+
+/** `skip` là các bài đã có lời khuyên khác nên không báo là chững. */
+function liftFindings(all: Lift[], skip: (l: Lift) => boolean): Finding[] {
   const found: Finding[] = [];
-  const up = all.filter((l) => l.status === 'up').sort((a, b) => b.change - a.change);
-  const flat = all.filter(
-    (l) => l.status === 'flat' && l.sessions.length >= 5 && !ready.has(l.exercise.id),
-  );
+  const up = all
+    .filter((l) => l.status === 'up')
+    .sort((a, b) => (b.workGain ?? b.change) - (a.workGain ?? a.change));
+  const flat = all.filter((l) => l.status === 'flat' && l.sessions.length >= 5 && !skip(l));
   const down = all.filter((l) => l.status === 'down').sort((a, b) => a.change - b.change);
   if (up.length)
     found.push({
@@ -142,7 +237,7 @@ function liftFindings(all: Lift[], ready: Set<string>): Finding[] {
       title: `${names(up.slice(0, 3).map((l) => l.exercise.name))} đang lên`,
       evidence: up
         .slice(0, 3)
-        .map((l) => `${l.exercise.name}: ${journey(l)}, ${signed(l.change)}%`)
+        .map((l) => `${l.exercise.name}: ${journey(l)}, ${gainText(l)}`)
         .join('. '),
       weight: 60,
       link: '/analytics',
@@ -185,13 +280,15 @@ const planOf = (data: AppData, e: Exercise) =>
 const increases = (data: AppData, all: Lift[]) =>
   all.flatMap(({ exercise }) => {
     const last = previousSets(data.workouts, exercise.id);
-    const next = suggestIncrease(last, planOf(data, exercise), exercise);
-    return next ? [{ exercise, from: next - 2.5, next }] : [];
+    const step = suggestIncrease(last, planOf(data, exercise), exercise);
+    return step ? [{ exercise, ...step }] : [];
   });
 
 function increaseFinding(found: ReturnType<typeof increases>): Finding[] {
-  const ready = found.map(
-    ({ exercise, from, next }) => `${exercise.name} ${fmt(from, 2)} lên ${fmt(next, 2)} kg`,
+  const ready = found.map(({ exercise, from, next }) =>
+    isAssisted(exercise)
+      ? `${exercise.name} giảm trợ lực ${fmt(from, 2)} xuống ${fmt(next, 2)} kg`
+      : `${exercise.name} ${fmt(from, 2)} lên ${fmt(next, 2)} kg`,
   );
   if (!ready.length) return [];
   return [
@@ -249,7 +346,50 @@ function whereToAdd(data: AppData, group: string) {
   return { exercise, template: template && share(template.ex) ? template : undefined };
 }
 
-function muscleFindings(data: AppData, date: string): Finding[] {
+/** Nhóm cơ tiến chậm hơn hẳn các nhóm khác: tập ít thì thêm set, tập đủ thì đổi cách tập. */
+function behindFindings(
+  data: AppData,
+  muscles: MuscleState[],
+  all: Lift[],
+  ready: ReturnType<typeof increases>,
+): Finding[] {
+  return muscles
+    .filter((m) => m.behind)
+    .sort((a, b) => a.pace! - a.others! - (b.pace! - b.others!))
+    .slice(0, 2)
+    .flatMap((m): Finding[] => {
+      const own = all.filter((l) => l.exercise.group === m.group && l.status !== 'new');
+      const main = own[0]?.exercise.name;
+      const next = ready.find((x) => x.exercise.group === m.group);
+      const few = isFew(m);
+      const at = few ? whereToAdd(data, m.group) : null;
+      const action = few
+        ? at &&
+          `Mỗi tuần thêm ${Math.min(4, Math.ceil(WEEKLY_SETS[0] - m.weekly))} set ${at.exercise.name}${at.template ? ` vào buổi ${at.template.name}` : ''}, rồi so lại sau 3 tuần.`
+        : next
+          ? `${next.exercise.name} đã đủ sức đổi mức tạ, hãy làm việc đó trước rồi mới tính tới thêm set.`
+          : mean(own.map((l) => l.rir)) >= 2.5
+            ? 'Các set còn dư nhiều sức: tập tới khi chỉ còn làm thêm được 1 đến 2 lần, giữ nguyên số set.'
+            : m.weekly > WEEKLY_SETS[1]
+              ? 'Số set đã nhiều, có thể cơ chưa kịp hồi: bớt 3 đến 5 set mỗi tuần rồi so lại sau 3 tuần.'
+              : `Đưa ${main} lên đầu buổi, lúc còn khoẻ, và giữ số set. Sau 3 tuần vẫn không lên thì đổi sang bài khác cùng nhóm.`;
+      return [
+        {
+          id: `behind-${m.group}`,
+          area: 'Tập',
+          tone: 'act',
+          title: few ? `${m.group} đang tụt lại và tập còn ít` : `${m.group} tập đủ mà không lên`,
+          evidence: `Sức các bài ${m.group.toLowerCase()} ${signed(m.pace!)}% trong khoảng 4 tuần, các nhóm cơ khác thường ${signed(m.others!)}%. Mỗi tuần ${fmt(m.weekly)} set.`,
+          ...(action && { action }),
+          weight: 65,
+          link: '/analytics',
+        },
+      ];
+    });
+}
+
+/** `told` là các nhóm cơ đã được nhắc thêm set ở nhận xét khác. */
+function muscleFindings(data: AppData, date: string, told: Set<string>): Finding[] {
   const load = weeklyMuscles(data, date);
   const weeks = weeksCovered(
     data.workouts.map((w) => w.date),
@@ -258,7 +398,8 @@ function muscleFindings(data: AppData, date: string): Finding[] {
   // Chưa đủ hai tuần thì tuần đầu lệch là bình thường.
   if (weeks < 2) return [];
   const [min, max] = WEEKLY_SETS;
-  const low = load.filter((m) => m.weekly < min * 0.7 && m.group !== 'Bụng').toReversed();
+  const under = load.filter((m) => m.weekly < min * 0.7 && m.group !== 'Bụng').toReversed();
+  const low = under.filter((m) => !told.has(m.group));
   const high = load.filter((m) => m.weekly > max * 1.15);
   const found: Finding[] = [];
   if (low.length) {
@@ -298,7 +439,7 @@ function muscleFindings(data: AppData, date: string): Finding[] {
       weight: 45,
       link: '/analytics',
     });
-  if (!low.length && !high.length)
+  if (!under.length && !high.length)
     found.push({
       id: 'muscle-even',
       area: 'Tập',
@@ -635,14 +776,15 @@ export function sleepEffect(
   data: Pick<AppData, 'workouts' | 'exercises' | 'recovery'>,
   date = today(),
 ) {
+  const workouts = within(data.workouts, date, 90);
+  const score = scorer({ ...data, workouts });
   const sleepOf = new Map(data.recovery.map((x) => [x.date, x.sleep]));
   const past = new Map<string, number[]>();
   const short: number[] = [];
   const good: number[] = [];
-  for (const w of within(data.workouts, date, 90)) {
+  for (const w of workouts) {
     const best = new Map<string, number>();
-    for (const s of completedSets(w))
-      best.set(s.ex, Math.max(best.get(s.ex) ?? 0, power(s, findExercise(data.exercises, s.ex))));
+    for (const s of completedSets(w)) best.set(s.ex, Math.max(best.get(s.ex) ?? 0, score(s).power));
     // So với chính bài đó ở ba buổi trước, để tiến bộ chung không làm lệch.
     const ratios = [...best].flatMap(([ex, value]) => {
       const before = past.get(ex)?.slice(-3) ?? [];
@@ -786,6 +928,16 @@ function gapsOf(data: AppData, all: Lift[], date: string): Gap[] {
       unlocks: 'nhóm cơ nào tập ít, nhóm nào nhiều',
       link: '/training',
     });
+  if (
+    all.some((l) => l.status !== 'new') &&
+    weeklyMuscles(data, date).length &&
+    comparable(all).size < MIN_GROUPS
+  )
+    gaps.push({
+      need: `Tập đều ít nhất ${MIN_GROUPS} nhóm cơ, mỗi nhóm có một bài đủ 3 buổi`,
+      unlocks: 'nhóm cơ nào đang tụt lại so với các nhóm khác',
+      link: '/training',
+    });
   const { full, partial } = foodDays(data, PERIOD, date);
   if (full.length < 4)
     gaps.push({
@@ -824,10 +976,20 @@ function gapsOf(data: AppData, all: Lift[], date: string): Gap[] {
 export function insightsOf(data: AppData, date = today()) {
   const all = lifts(data, date);
   const ready = increases(data, all);
+  const muscles = compareMuscles(weeklyMuscles(data, date), all);
+  const behind = behindFindings(data, muscles, all, ready);
+  const told = new Set(
+    muscles.filter((m) => behind.some((f) => f.id === `behind-${m.group}`)).map((m) => m.group),
+  );
   const findings = [
-    ...liftFindings(all, new Set(ready.map((x) => x.exercise.id))),
+    ...liftFindings(
+      all,
+      ({ exercise }) =>
+        ready.some((x) => x.exercise.id === exercise.id) || told.has(exercise.group),
+    ),
     ...increaseFinding(ready),
-    ...muscleFindings(data, date),
+    ...behind,
+    ...muscleFindings(data, date, told),
     ...attendance(data, date),
     ...proteinFinding(data, date),
     ...weightFindings(data, date),
@@ -841,7 +1003,7 @@ export function insightsOf(data: AppData, date = today()) {
   return {
     findings,
     lifts: all,
-    muscles: weeklyMuscles(data, date),
+    muscles,
     gaps: gapsOf(data, all, date),
   };
 }

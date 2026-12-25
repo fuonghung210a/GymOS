@@ -153,10 +153,10 @@ describe('tập luyện', () => {
   const plan = { sets: 3, reps: 10, rest: 90 };
   it('gợi ý tăng tạ chỉ khi đạt đủ mục tiêu', () => {
     const good = [set(60, 10), set(60, 11), set(60, 10)];
-    expect(suggestIncrease(good, plan, { id: 'x' })).toBe(62.5);
-    expect(suggestIncrease(good.slice(1), plan, { id: 'x' })).toBeNull();
-    expect(suggestIncrease([...good, set(60, 9)], plan, { id: 'x' })).toBeNull();
-    expect(suggestIncrease([...good, set(60, 10, { rir: 0 })], plan, { id: 'x' })).toBeNull();
+    expect(suggestIncrease(good, plan, {})).toEqual({ from: 60, next: 62.5 });
+    expect(suggestIncrease(good.slice(1), plan, {})).toBeNull();
+    expect(suggestIncrease([...good, set(60, 9)], plan, {})).toBeNull();
+    expect(suggestIncrease([...good, set(60, 10, { rir: 0 })], plan, {})).toBeNull();
   });
   it('tính bài không tạ theo số lần và bài giữ theo giây', () => {
     expect(bestOf([set(0, 12), set(0, 15)], { id: 'x', kind: 'bodyweight' })).toBe(15);

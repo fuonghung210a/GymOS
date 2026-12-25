@@ -302,7 +302,7 @@ const ADVICE: Record<AdviceTopic, AdviceTask> = {
   },
   sleep: { task: SLEEP_TASK, shape: SLEEP_SHAPE, context: sleepContext },
   analytics: {
-    task: 'Phân tích phân bổ set giữa các nhóm cơ và tiến bộ từng bài trong khoảng thời gian này, so với khoảng trước. Chỉ ra nhóm cơ còn ít hoặc bị bỏ quên, sự mất cân bằng đáng chú ý, bài đang tiến bộ hoặc chững. Khi gợi ý thêm bài, chỉ chọn tên có trong exerciseLibrary và nói số set. Số set mỗi tuần nên hiểu là khoảng tham khảo, không phải ngưỡng tuyệt đối.',
+    task: 'Phân tích phân bổ set giữa các nhóm cơ và tiến bộ từng bài trong khoảng thời gian này, so với khoảng trước. Chỉ ra nhóm cơ còn ít hoặc bị bỏ quên, sự mất cân bằng đáng chú ý, bài đang tiến bộ hoặc chững. muscleProgress4Weeks là app đã so sẵn: nhóm laggingBehindOthers mà ít set thì nên thêm set, đủ set mà vẫn tụt thì tìm lý do khác như mức gắng sức, thứ tự bài, hồi phục. Bài Assisted ghi số kg trợ lực, giảm mới là tiến bộ. Khi gợi ý thêm bài, chỉ chọn tên có trong exerciseLibrary và nói số set. Số set mỗi tuần nên hiểu là khoảng tham khảo, không phải ngưỡng tuyệt đối.',
     context: analyticsContext,
   },
   supplements: {

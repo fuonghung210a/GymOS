@@ -83,7 +83,9 @@ Tính ngay trên máy theo quy tắc cố định, không cần đăng nhập ha
 - **Mức phục hồi** (`src/lib/readiness.ts`): từ giờ ngủ, giai đoạn ngủ và nhịp tim khi ngủ so với mức thường ngày của chính bạn. Tự chấm năng lượng, đau mỏi là không bắt buộc. Đau mỏi chấm theo từng nhóm cơ (`soreMuscles`): nhóm từ 5/10 trở lên thì app gợi ý buổi tránh nhóm đó, không trừ điểm phục hồi chung; chỉ mức "Toàn thân" mới trừ.
 - **Đau mỏi sau tập** (`src/lib/soreness.ts`): nối điểm đau mỏi các ngày sau với buổi tập trước đó. Đủ 3 buổi có chấm thì biết nhóm cơ đó nên tập lại sau mấy ngày; đủ 3 buổi có và 3 buổi không có một bài thì biết bài đó có làm mỏi lâu hơn không.
 - **Tiền ăn** (`src/lib/foodCost.ts`): tiền ăn thật theo nhật ký, cách bù đạm rẻ nhất, món nên đổi. Giá có sẵn chỉ là ước tính; bấm nút sửa cạnh món để nhập giá đã mua.
-- **Nhận xét** (`src/lib/insights.ts`): tiến bộ từng bài, số set mỗi nhóm cơ, đạm, cân nặng so với mục đích, giấc ngủ, InBody. Muốn đổi ngưỡng thì sửa trong file này.
+- **Nhận xét** (`src/lib/insights.ts`): tiến bộ từng bài (theo sức, hoặc theo khối lượng khi giữ nguyên tạ mà tập nhiều hơn), số set mỗi nhóm cơ, đạm, cân nặng so với mục đích, giấc ngủ, InBody. Muốn đổi ngưỡng thì sửa trong file này.
+- **So các nhóm cơ** (`src/lib/muscleCompare.ts`): gộp tiến bộ các bài của từng nhóm rồi so với các nhóm còn lại của chính bạn, để biết nhóm nào tụt lại vì tập ít và nhóm nào tập đủ mà không lên. Cần ít nhất 3 nhóm có bài đủ 3 buổi trải trên 10 ngày.
+- **Mức tạ nên thử** (`src/lib/load.ts`): bước tăng theo dụng cụ và mức tạ đang tập. Bài Assisted ghi số kg **trợ lực**, nên giảm mới là tiến bộ.
 - **Tổng kết tuần** (`src/lib/week.ts`): **Nhận xét → Tổng kết tuần**, từ thứ Hai tới Chủ nhật, kèm một hai việc cho tuần sau. Chủ nhật và thứ Hai có lời nhắc ở trang Hôm nay.
 
 ## InBody

@@ -371,6 +371,13 @@ export function analyticsContext(data: AppData, days: number) {
     setsByMuscle: Object.fromEntries(rankMuscles(now.muscles)),
     setsByMusclePreviousPeriod: muscleVolume(before, data.exercises),
     trends: data.exercises.filter((e) => trained.has(e.id)).map(trend),
+    // App đã so sẵn sức từng nhóm cơ với các nhóm còn lại.
+    muscleProgress4Weeks: insightsOf(data).muscles.map((m) => ({
+      muscle: m.group,
+      setsPerWeek: round(m.weekly),
+      strengthChangePercent: m.pace === null ? 'chưa đủ buổi' : round(m.pace),
+      laggingBehindOthers: m.behind,
+    })),
     exerciseLibrary: library,
   };
 }

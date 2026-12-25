@@ -2549,24 +2549,37 @@ body:has(.rest-bar) .chat-button {
 }
 .ranges > div {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) 24px;
+  grid-template-columns: 76px minmax(0, 1fr) 24px 60px;
   align-items: center;
   gap: 12px;
 }
-.ranges dd {
-  position: relative;
-  height: 14px;
-  margin: 0;
-  border-radius: 2px;
-  background: var(--track);
-  overflow: hidden;
+.ranges-note {
+  margin: 0 0 12px;
 }
-.ranges dd:last-child {
-  height: auto;
-  background: none;
+.ranges-head {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.ranges-head span:last-child {
+  width: 60px;
+  text-align: right;
+}
+.ranges dd {
+  margin: 0;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   text-align: right;
+}
+.ranges .bar {
+  position: relative;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--track);
+  overflow: hidden;
 }
 .ranges i {
   position: absolute;

@@ -33,6 +33,7 @@ import {
   useData,
   type SetField,
 } from '@/store/data';
+import { beatsAll, isAssisted, loadLabel } from '@/lib/load';
 import { usePrefs } from '@/store/prefs';
 import { useWakeLock } from '@/lib/useWakeLock';
 import { openModal, startRest, toast } from '@/store/ui';
@@ -62,12 +63,11 @@ function CurrentSet({
 }) {
   const change = (key: SetField) => (value: number) =>
     void changeDraftSet(index, key, String(value));
-  const kind = kindOf(exercise);
   return (
     <div className="current-set">
       <div className="current-steppers">
         <Stepper
-          label={kind === 'weight' ? 'Kg' : 'Kg đeo thêm'}
+          label={loadLabel(exercise)}
           value={set.weight}
           step={weightStep(exercise.equipment)}
           min={SET_LIMITS.weight.min}
@@ -137,7 +137,10 @@ function ExerciseCard({
   const kind = kindOf(exercise);
   const plan = draft.plan?.[exerciseId] ?? defaultPlan(exercise);
   const previous = previousSets(workouts, exerciseId);
-  const nextWeight = isFinished(draft) ? null : suggestIncrease(previous, plan, exercise);
+  const nextWeight = isFinished(draft)
+    ? undefined
+    : suggestIncrease(previous, plan, exercise)?.next;
+  const tryText = `${isAssisted(exercise) ? 'trợ lực ' : ''}${fmt(nextWeight ?? 0, 2)} kg`;
   const rows = draft.sets
     .map((set, index) => ({ set, index }))
     .filter((r) => r.set.ex === exerciseId);
@@ -177,6 +180,14 @@ function ExerciseCard({
     startRest(warmup ? Math.min(60, plan.rest) : plan.rest);
     onSetDone();
     if (warmup) return;
+    if (kind === 'bodyweight') {
+      const same = (x: WorkoutSet) => x.ex === exerciseId;
+      const earlier = workouts.flatMap(completedSets).filter(same);
+      const others = saved.sets.filter((x, i) => i !== index && x.done && !x.warmup && same(x));
+      if (earlier.length && beatsAll(saved.sets[index], [...earlier, ...others], exercise))
+        toast(`Kỷ lục mới: ${exercise.name} ${setLabel(saved.sets[index])}!`);
+      return;
+    }
     const before = bestOf(workouts.flatMap(completedSets), exercise);
     const today = bestOf(
       saved.sets.filter((x, i) => i !== index && x.done && !x.warmup),
@@ -242,21 +253,23 @@ function ExerciseCard({
             </select>
           )}
           {lastNote && <p className="note">Lần trước: {lastNote}</p>}
-          {nextWeight && (
+          {nextWeight !== undefined && (
             <p className="hint">
               Buổi trước đủ {plan.sets} × {plan.reps}.{' '}
               {current >= 0 &&
               !rows[current].set.warmup &&
-              rows[current].set.weight < nextWeight ? (
+              (isAssisted(exercise)
+                ? rows[current].set.weight > nextWeight
+                : rows[current].set.weight < nextWeight) ? (
                 <button
                   type="button"
                   className="link"
                   onClick={() => changeDraftSet(rows[current].index, 'weight', String(nextWeight))}
                 >
-                  Thử {fmt(nextWeight, 2)} kg
+                  Thử {tryText}
                 </button>
               ) : (
-                `Nên thử ${fmt(nextWeight, 2)} kg.`
+                `Nên thử ${tryText}.`
               )}
             </p>
           )}
@@ -266,7 +279,7 @@ function ExerciseCard({
                 <tr>
                   <th>Set</th>
                   <th>Buổi trước</th>
-                  <th>{kind === 'weight' ? 'Kg' : '+Kg'}</th>
+                  <th>{kind === 'weight' ? 'Kg' : isAssisted(exercise) ? 'Trợ lực' : '+Kg'}</th>
                   <th>{kind === 'time' ? 'Giây' : 'Reps'}</th>
                   <th>RIR</th>
                   <th>Xong</th>

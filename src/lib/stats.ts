@@ -11,6 +11,7 @@ import type {
 } from '@/types';
 import { dateLabel, daysAgo, shiftDate, today, weekdayOf } from './date';
 import { fmt, num } from './format';
+import { isAssisted, loadStep, type Loadable } from './load';
 
 export type MuscleVolume = Record<string, { direct: number; indirect: number }>;
 export interface ChartPoint {
@@ -152,13 +153,24 @@ export const defaultPlan = (e: Pick<Exercise, 'kind'>): ExercisePlan =>
   kindOf(e) === 'time' ? { sets: 3, reps: 30, rest: 60 } : DEFAULT_PLAN;
 
 /**
- * Gợi ý tăng tạ khi buổi trước làm đủ số set, mọi set đạt số reps mục tiêu và vẫn còn dư sức
- * (RIR từ 1). Trả về null nếu chưa nên tăng.
+ * Mức tạ nên thử khi buổi trước làm đủ số set, mọi set đạt số reps mục tiêu và vẫn còn dư sức
+ * (RIR từ 1). Bài đeo thêm tạ cũng tính; máy trợ lực thì là mức đỡ ít hơn. Null nếu chưa nên đổi.
  */
-export function suggestIncrease(previous: WorkoutSet[], plan: ExercisePlan, e: Measured) {
-  if (kindOf(e) !== 'weight' || previous.length < plan.sets) return null;
+export function suggestIncrease(
+  previous: WorkoutSet[],
+  plan: ExercisePlan,
+  e: Loadable,
+): { from: number; next: number } | null {
+  if (kindOf(e) === 'time' || previous.length < plan.sets) return null;
   const ready = previous.every((s) => s.weight > 0 && s.reps >= plan.reps && s.rir >= 1);
-  return ready ? bestOf(previous, e) + 2.5 : null;
+  if (!ready) return null;
+  const weights = previous.map((s) => s.weight);
+  if (isAssisted(e)) {
+    const from = Math.min(...weights);
+    return { from, next: Math.max(0, from - loadStep(e, from)) };
+  }
+  const from = Math.max(...weights);
+  return { from, next: from + loadStep(e, from) };
 }
 
 /** Đếm số lần dùng để đưa mục quen thuộc lên đầu danh sách. */
