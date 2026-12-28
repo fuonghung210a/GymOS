@@ -75,6 +75,7 @@ hammer|Hammer Curl|Tay trước||Elbow flexion|Tạ đơn|w|Lòng bàn tay hư�
 incline-curl|Incline Dumbbell Curl|Tay trước||Elbow flexion|Tạ đơn|w|Ngả ghế, để tay buông thẳng ở điểm cuối.
 preacher|Preacher Curl|Tay trước||Elbow flexion|Máy|w|Nách áp đệm, không duỗi giật.
 cable-curl|Cable Curl|Tay trước||Elbow flexion|Cáp|w|Giữ lực căng suốt biên độ.
+bayesian-curl|Bayesian Curl|Tay trước||Elbow flexion|Cáp|w|Quay lưng về máy, khuỷu hơi ở sau thân, duỗi hết rồi cuốn.
 conc-curl|Concentration Curl|Tay trước||Elbow flexion|Tạ đơn|w|Khuỷu tựa vào đùi trong.
 rope-pd|Rope Pushdown|Tay sau||Elbow extension|Cáp|w|Tách dây ở cuối chuyển động.
 oh-ext|Overhead Triceps Extension|Tay sau||Elbow extension|Cáp|w|Khuỷu hướng lên, thân không ưỡn.
@@ -105,6 +106,7 @@ machine-ht|Machine Hip Thrust|Mông|Đùi sau|Hip extension|Máy|w|Dừng một 
 glute-bridge|Glute Bridge|Mông|Đùi sau|Hip extension|Không tạ|b|Đẩy qua gót, siết mông ở đỉnh.
 kickback|Cable Glute Kickback|Mông||Hip extension|Cáp|w|Đá ra sau bằng mông, không ưỡn lưng.
 abduction|Hip Abduction|Mông||Abduction|Máy|w|Mở gối có kiểm soát, dừng ở cuối.
+adduction|Hip Adduction|Đùi sau||Adduction|Máy|w|Khép gối có kiểm soát, không để tạ kéo bung ra.
 pull-through|Cable Pull-through|Mông|Đùi sau|Hip hinge|Cáp|w|Đẩy hông ra sau rồi siết mông đứng lên.
 seated-calf|Seated Calf Raise|Bắp chân||Ankle extension|Máy|w|Dừng một nhịp ở điểm thấp nhất.
 press-calf|Leg Press Calf Raise|Bắp chân||Ankle extension|Máy|w|Gối hơi chùng, chỉ di chuyển cổ chân.

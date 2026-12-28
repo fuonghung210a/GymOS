@@ -235,8 +235,10 @@ export interface AppData {
   hasSplit?: true | 2;
   /** Đã chuyển các set Dip cũ có ghi kg sang Assisted Dip; Dip từ nay có kg là đeo thêm tạ. */
   dipsMoved?: true;
-  /** Đã thêm giáo án Push A và xếp vào thứ Ba, để xoá hay đổi lịch thì không bị thêm lại. */
+  /** Dấu của bản trước, vẫn ghi để máy chưa cập nhật app không thêm lại Push A. */
   pushA?: true;
+  /** Đã thêm lịch 6 buổi trong weekPlan.ts, để xoá hay đổi lịch thì không bị thêm lại. */
+  weekPlan?: 1;
   profile?: Profile;
   /** Có khi đã kết nối Apple Health: lần gửi gần nhất đã đọc, kết quả, vài ký tự đầu của khoá. */
   health?: {

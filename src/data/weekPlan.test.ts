@@ -3,10 +3,12 @@ import { daysAgo } from '@/lib/date';
 import { isWaiting, planLabel, rirLabel, suggestDecrease, suggestIncrease } from '@/lib/stats';
 import type { Exercise, Workout, WorkoutSet } from '@/types';
 import { exerciseCatalog } from './catalog';
-import { createInitialData, pushA } from './seed';
+import { createInitialData } from './seed';
 import { upgradeData } from './upgrade';
+import { weekPlan } from './weekPlan';
 
-const { pushA: _, ...old } = createInitialData();
+const { pushA: _, weekPlan: __, ...old } = createInitialData();
+const pushA = weekPlan[1];
 const plan = pushA.plan!['incline-press'];
 const machine = exerciseCatalog.find((e) => e.id === 'incline-press')!;
 const assisted = exerciseCatalog.find((e) => e.id === 'assisted-dip')!;
@@ -25,19 +27,46 @@ const day = (ago: number, sets: WorkoutSet[]): Workout => ({
   sets,
 });
 
-describe('thêm Push A', () => {
-  it('đúng 16 set, chỉ dùng bài có trong danh mục', () => {
+const WEEK = { 1: 'legs-a', 2: 'push-a', 3: 'pull-a', 4: 'legs-b', 5: 'push-b', 6: 'pull-b' };
+
+describe('lịch 6 buổi', () => {
+  it('đúng số set mỗi buổi, chỉ dùng bài có trong danh mục', () => {
     const ids = exerciseCatalog.map((e) => e.id);
-    for (const id of [...pushA.ex, ...pushA.swaps!.flat()]) expect(ids).toContain(id);
-    expect(Object.keys(pushA.plan!)).toEqual(pushA.ex);
-    expect(Object.values(pushA.plan!).reduce((n, p) => n + p.sets, 0)).toBe(16);
+    const total = weekPlan.map((t) => {
+      for (const id of [...t.ex, ...(t.swaps ?? []).flat()]) expect(ids).toContain(id);
+      expect(new Set(t.ex).size).toBe(t.ex.length);
+      return [t.name, Object.values(t.plan!).reduce((n, p) => n + p.sets, 0)];
+    });
+    expect(total).toEqual([
+      ['Legs A', 14],
+      ['Push A', 16],
+      ['Pull A', 15],
+      ['Legs B', 19],
+      ['Push B', 16],
+      ['Pull B', 19],
+    ]);
     expect(planLabel(plan)).toBe('3 × 8–12');
     expect(rirLabel(plan)).toBe('RIR 1–2');
   });
-  it('xếp vào thứ Ba, giữ giáo án và các ngày khác', () => {
-    const next = upgradeData({ ...old, schedule: { 1: 'ppl-quad', 2: 'ppl-push' } });
-    expect(next.templates).toEqual([pushA, ...old.templates]);
-    expect(next.schedule).toEqual({ 1: 'ppl-quad', 2: 'push-a' });
+  it('bài có ở nhiều buổi thì cùng mục tiêu', () => {
+    const seen = new Map<string, string>();
+    for (const t of weekPlan)
+      for (const [id, p] of Object.entries(t.plan!)) {
+        const goal = `${planLabel(p)} ${rirLabel(p)}`;
+        expect(seen.get(id) ?? goal).toBe(goal);
+        seen.set(id, goal);
+      }
+  });
+  it('xếp thứ Hai tới thứ Bảy, giữ giáo án cũ và Push A đã có', () => {
+    const mine = { ...pushA, name: 'Push A của tôi' };
+    const next = upgradeData({
+      ...old,
+      pushA: true,
+      templates: [mine, ...old.templates],
+      schedule: { 0: 'ppl-pull', 1: 'ppl-quad', 2: 'push-a' },
+    });
+    expect(next.templates).toEqual([weekPlan[0], mine, ...weekPlan.slice(2), ...old.templates]);
+    expect(next.schedule).toEqual(WEEK);
     expect(upgradeData(next)).toEqual(next);
   });
   it('xoá hoặc đổi lịch rồi thì không thêm lại', () => {
@@ -47,14 +76,14 @@ describe('thêm Push A', () => {
   });
   it('bài trùng tên do người dùng tự tạo thì dùng bài đó', () => {
     const own: Exercise = {
-      ...exerciseCatalog.find((e) => e.id === 'oh-ext')!,
+      ...exerciseCatalog.find((e) => e.id === 'adduction')!,
       id: 'u1',
-      name: 'Overhead Triceps Extensions',
+      name: 'Hip adductions',
     };
-    const exercises = [...old.exercises.filter((e) => e.id !== 'oh-ext'), own];
-    const [added] = upgradeData({ ...old, exercises }).templates;
+    const exercises = [...old.exercises.filter((e) => e.id !== 'adduction'), own];
+    const added = upgradeData({ ...old, exercises }).templates[3];
     expect(added.ex.at(-1)).toBe('u1');
-    expect(added.plan!.u1).toEqual(pushA.plan!['oh-ext']);
+    expect(added.plan!.u1).toEqual(weekPlan[3].plan!.adduction);
   });
 });
 
@@ -73,6 +102,13 @@ describe('double progression', () => {
   it('bài cho phép RIR 0 thì tập hết sức vẫn được tăng', () => {
     const fly = pushA.plan!['pec-deck'];
     expect(suggestIncrease(sets([15, 15, 15], 0), fly, machine)).toEqual({ from: 40, next: 42.5 });
+  });
+  it('bài không tạ đạt mức cao nhất thì bắt đầu đeo thêm, máy trợ lực về 0 thì thôi', () => {
+    const dip = exerciseCatalog.find((e) => e.id === 'dip')!;
+    const free = (ex: string, reps: number) => Array.from({ length: 3 }, () => set(ex, 0, reps));
+    expect(suggestIncrease(free('dip', 12), plan, dip)).toEqual({ from: 0, next: 2.5 });
+    expect(suggestIncrease(free('dip', 11), plan, dip)).toBeNull();
+    expect(suggestIncrease(free('assisted-dip', 12), plan, assisted)).toBeNull();
   });
   it('lùi khi hai buổi liền hụt ở cùng mức tạ', () => {
     const down = (...days: WorkoutSet[][]) =>

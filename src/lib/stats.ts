@@ -173,7 +173,11 @@ export function suggestIncrease(
 ): { from: number; next: number } | null {
   if (kindOf(e) === 'time' || previous.length < plan.sets) return null;
   const { reps, maxReps = reps, minRir = 1 } = plan;
-  const ready = previous.every((s) => s.weight > 0 && s.reps >= maxReps && s.rir >= minRir);
+  // Chưa đeo tạ mà đã đạt mức cao nhất của khoảng reps thì bắt đầu đeo thêm.
+  const free = Boolean(plan.maxReps) && kindOf(e) === 'bodyweight' && !isAssisted(e);
+  const ready = previous.every(
+    (s) => (s.weight > 0 || free) && s.reps >= maxReps && s.rir >= minRir,
+  );
   if (!ready) return null;
   if (plan.maxReps && previous.some((s) => s.weight !== previous[0].weight)) return null;
   const weights = previous.map((s) => s.weight);

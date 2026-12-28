@@ -59,6 +59,8 @@ const ALIASES: Record<string, string[]> = {
   'assisted-dip': ['assisted dips', 'dip tro luc', 'dips tro luc', 'xa kep tro luc', 'dip may'],
   'assisted-pull-up': ['pull up tro luc', 'keo xa tro luc', 'du xa tro luc'],
   abduction: ['mo hong', 'banh dui'],
+  adduction: ['khep hong', 'khep dui', 'ep dui'],
+  'bayesian-curl': ['bayesian'],
 };
 
 const N = String.raw`\d+(?:\.\d{1,2}|,(?:5|50|25|75))?(?![\d])`;

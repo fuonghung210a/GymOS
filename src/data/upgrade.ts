@@ -2,7 +2,8 @@ import { kindFor } from '@/lib/load';
 import { normalize } from '@/lib/search';
 import type { AppData, Exercise, Template, Workout } from '@/types';
 import { exerciseCatalog, foodCatalog } from './catalog';
-import { pushA, sampleTemplates } from './seed';
+import { sampleTemplates } from './seed';
+import { weekPlan } from './weekPlan';
 
 type Named = { id: string; name: string };
 
@@ -95,28 +96,34 @@ function moveDips<T extends Workout | null>(workout: T, to: string): T {
 }
 
 /**
- * Thêm Push A đúng một lần và xếp vào thứ Ba. Đứng đầu danh sách để mục tiêu của các bài chung lấy
- * theo buổi này; các giáo án khác giữ nguyên. Bài trùng tên do người dùng tự tạo thì dùng bài đó.
+ * Thêm lịch 6 buổi đúng một lần: thứ Hai tới thứ Bảy, Chủ nhật nghỉ. Đứng đầu danh sách để mục tiêu
+ * của các bài chung lấy theo lịch này. Giáo án khác giữ nguyên, buổi đã có (Push A) thì giữ bản
+ * đang dùng. Bài trùng tên do người dùng tự tạo thì dùng bài đó.
  */
-function addPushA(
-  { templates, schedule }: Pick<AppData, 'templates' | 'schedule'>,
+function addWeek(
+  templates: Template[],
   exercises: Exercise[],
-): Pick<AppData, 'templates' | 'schedule' | 'pushA'> {
+): Pick<AppData, 'templates' | 'schedule' | 'pushA' | 'weekPlan'> {
   const own = (id: string) => {
     if (exercises.some((e) => e.id === id)) return id;
     const name = sameName(exerciseCatalog.find((e) => e.id === id)?.name ?? '');
     return exercises.find((e) => sameName(e.name) === name)?.id ?? id;
   };
-  const added: Template = {
-    ...pushA,
-    ex: pushA.ex.map(own),
-    plan: Object.fromEntries(Object.entries(pushA.plan!).map(([id, plan]) => [own(id), plan])),
-    swaps: pushA.swaps!.map((group) => group.map(own)),
-  };
+  const week = weekPlan.map(
+    (t): Template =>
+      templates.find((x) => x.id === t.id) ?? {
+        ...t,
+        ex: t.ex.map(own),
+        plan: Object.fromEntries(Object.entries(t.plan!).map(([id, plan]) => [own(id), plan])),
+        ...(t.swaps && { swaps: t.swaps.map((group) => group.map(own)) }),
+      },
+  );
+  const ids = new Set(week.map((t) => t.id));
   return {
-    templates: [added, ...templates.filter((t) => t.id !== added.id)],
-    schedule: { ...schedule, 2: added.id },
+    templates: [...week, ...templates.filter((t) => !ids.has(t.id))],
+    schedule: Object.fromEntries(week.map((t, i) => [String(i + 1), t.id])),
     pushA: true,
+    weekPlan: 1,
   };
 }
 
@@ -142,7 +149,7 @@ export const upgradeData = (data: AppData): AppData => {
     inbody: data.inbody ?? [],
     ...split,
     templates,
-    ...(!data.pushA && addPushA({ templates, schedule: split.schedule }, exercises)),
+    ...(!data.weekPlan && addWeek(templates, exercises)),
     ...(dip &&
       !data.dipsMoved && {
         workouts: data.workouts.map((w) => moveDips(w, dip.id)),
