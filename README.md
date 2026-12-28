@@ -21,6 +21,14 @@ npm run dev      # mở http://localhost:5173
 
 `dist/` là web tĩnh, đưa lên Vercel, Netlify, GitHub Pages… đều được.
 
+### Tự phát hành lên Netlify
+
+`netlify.toml` đã khai báo sẵn lệnh build. Nối repo với Netlify một lần, từ đó mỗi lần push lên `release` là Netlify chạy test, build và phát hành; test hỏng thì bản đang chạy giữ nguyên.
+
+1. Đã có trang trên Netlify thì nối repo vào **chính trang đó** để giữ địa chỉ và dữ liệu lưu trên máy. Chưa có thì **Add new project → Import an existing project → GitHub**.
+2. Chọn repo này, nhánh production là `release`.
+3. Có dùng đồng bộ thì thêm hai biến `NEXT_PUBLIC_SUPABASE_URL` và `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` trong **Environment variables**, rồi deploy lại. Không đưa các khoá khác trong `.env` lên đây.
+
 ## Stack
 
 Vite, React, TypeScript, Zustand + Immer (dữ liệu), React Router (điều hướng), Vitest. CSS thuần trong `src/styles.css`. Font Archivo (giấy phép OFL) nằm sẵn trong `src/assets/fonts/`.

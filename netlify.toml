@@ -1,0 +1,15 @@
+# Netlify tự build và phát hành mỗi khi push lên nhánh production (release).
+# Test hỏng thì build dừng, bản đang chạy giữ nguyên.
+[build]
+  command = "npm test && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Tên file trong assets đổi theo nội dung nên giữ lâu được. index.html và sw.js theo mặc định của
+# Netlify: luôn hỏi lại server, để máy nhận ra bản mới.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
