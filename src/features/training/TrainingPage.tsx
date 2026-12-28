@@ -13,7 +13,7 @@ import {
 import { PlanForm } from '@/features/ai/PlanForm';
 import { ScheduleForm } from '@/features/schedule/ScheduleForm';
 import { today } from '@/lib/date';
-import { defaultPlan, findExercise, kindOf, templateOn } from '@/lib/stats';
+import { defaultPlan, findExercise, kindOf, planLabel, rirLabel, templateOn } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
 import { useSync } from '@/store/sync';
 import { beginWorkout, removeTemplate, restoreItem, retireItem, useData } from '@/store/data';
@@ -56,14 +56,18 @@ function TemplateCard({ template }: { template: Template }) {
           const others = (template.swaps?.find((group) => group.includes(id)) ?? [])
             .filter((x) => x !== id)
             .map((x) => findExercise(exercises, x).name);
+          const target = [rirLabel(plan), plan.warmups && `${plan.warmups} set khởi động`]
+            .filter(Boolean)
+            .join(' · ');
           return (
             <li key={id}>
               <span>
                 {e.name}
                 {others.length > 0 && <small>hoặc {others.join(', ')}</small>}
+                {target && <small>{target}</small>}
               </span>
               <span className="num">
-                {plan.sets} × {plan.reps}
+                {planLabel(plan)}
                 {kindOf(e) === 'time' && ' giây'}
               </span>
             </li>

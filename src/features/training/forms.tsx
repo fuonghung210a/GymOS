@@ -159,6 +159,9 @@ function PlanInput({
   );
 }
 
+/** Hai đầu bằng nhau thì là một mức reps, không phải khoảng. */
+const maxRepsOf = (reps: number, max: number) => (max > reps ? max : undefined);
+
 export function TemplateForm({ template }: { template?: Template }) {
   const exercises = useData((d) => d.exercises);
   // Thứ tự trong danh sách chính là thứ tự tập.
@@ -235,12 +238,23 @@ export function TemplateForm({ template }: { template?: Template }) {
                     onChange={(sets) => change(id, { sets })}
                   />
                   <PlanInput
-                    label={timed ? 'Giây' : 'Reps'}
+                    label={timed ? 'Giây' : 'Reps từ'}
                     value={p.reps}
                     min={1}
                     max={timed ? 3600 : 200}
-                    onChange={(reps) => change(id, { reps })}
+                    onChange={(reps) =>
+                      change(id, { reps, maxReps: p.maxReps && maxRepsOf(reps, p.maxReps) })
+                    }
                   />
+                  {!timed && (
+                    <PlanInput
+                      label="Đến"
+                      value={p.maxReps ?? p.reps}
+                      min={p.reps}
+                      max={200}
+                      onChange={(max) => change(id, { maxReps: maxRepsOf(p.reps, max) })}
+                    />
+                  )}
                   <PlanInput
                     label="Nghỉ (giây)"
                     value={p.rest}

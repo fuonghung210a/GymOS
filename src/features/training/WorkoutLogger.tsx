@@ -10,12 +10,16 @@ import {
   completedSets,
   defaultPlan,
   findExercise,
+  isWaiting,
   kindOf,
   METRICS,
+  planLabel,
   previousNote,
   previousSets,
   previousWarmups,
+  rirLabel,
   setLabel,
+  suggestDecrease,
   suggestIncrease,
   volume,
 } from '@/lib/stats';
@@ -143,7 +147,11 @@ function ExerciseCard({
   const nextWeight = isFinished(draft)
     ? undefined
     : suggestIncrease(previous, plan, exercise)?.next;
-  const tryText = `${isAssisted(exercise) ? 'trợ lực ' : ''}${fmt(nextWeight ?? 0, 2)} kg`;
+  const lowerWeight = isFinished(draft)
+    ? undefined
+    : suggestDecrease(workouts, plan, exercise)?.next;
+  const loadText = (kg = 0) => `${isAssisted(exercise) ? 'trợ lực ' : ''}${fmt(kg, 2)} kg`;
+  const tryText = loadText(nextWeight);
   const rows = draft.sets
     .map((set, index) => ({ set, index }))
     .filter((r) => r.set.ex === exerciseId);
@@ -158,7 +166,7 @@ function ExerciseCard({
           .filter((e) => e.id && !e.hidden && !inDraft.has(e.id));
 
   const live = !isFinished(draft);
-  const current = live ? rows.findIndex((r) => !r.set.done) : -1;
+  const current = live ? rows.findIndex((r) => isWaiting(draft.sets, r.set)) : -1;
   const working = rows.filter((r) => !r.set.warmup);
   const canWarmUp =
     kind === 'weight' && working.length > 0 && (!live || !working.some((r) => r.set.done));
@@ -217,7 +225,10 @@ function ExerciseCard({
         <button type="button" className="exercise-head" aria-expanded={open} onClick={onToggle}>
           <span className="grow">
             {exercise.name}
-            <small>{(!open && summary) || `Mục tiêu ${plan.sets} × ${plan.reps}`}</small>
+            <small>
+              {(!open && summary) ||
+                ['Mục tiêu ' + planLabel(plan), rirLabel(plan)].filter(Boolean).join(' · ')}
+            </small>
           </span>
           <b>
             {doneCount}/{working.length}
@@ -258,7 +269,7 @@ function ExerciseCard({
           {lastNote && <p className="note">Lần trước: {lastNote}</p>}
           {nextWeight !== undefined && (
             <p className="hint">
-              Buổi trước đủ {plan.sets} × {plan.reps}.{' '}
+              Buổi trước đủ {plan.sets} × {plan.maxReps ?? plan.reps}.{' '}
               {current >= 0 &&
               !rows[current].set.warmup &&
               (isAssisted(exercise)
@@ -274,6 +285,12 @@ function ExerciseCard({
               ) : (
                 `Nên thử ${tryText}.`
               )}
+            </p>
+          )}
+          {lowerWeight !== undefined && (
+            <p className="hint">
+              Hai buổi liền có set chưa đủ {plan.reps} reps ở mức RIR mục tiêu. Nên về{' '}
+              {loadText(lowerWeight)}.
             </p>
           )}
           <div className="table-wrap">
@@ -362,7 +379,7 @@ function ExerciseCard({
             />
           </div>
           <p className="footnote">
-            {exercise.cue} Bấm vào số thứ tự set để đổi set đó thành khởi động (KĐ).
+            {plan.note ?? exercise.cue} Bấm vào số thứ tự set để đổi set đó thành khởi động (KĐ).
           </p>
         </div>
       )}
@@ -381,10 +398,12 @@ export function WorkoutLogger({ draft }: { draft: Workout }) {
 
   // Mỗi lúc mở một bài. undefined: bài đầu tiên còn set chưa tập; null: người dùng đã thu gọn hết.
   const [picked, setPicked] = useState<string | null>();
-  const openId = picked === undefined ? draft.sets.find((s) => !s.done)?.ex : picked;
+  const openId =
+    picked === undefined ? draft.sets.find((s) => isWaiting(draft.sets, s))?.ex : picked;
   /** Sau mỗi set: ở lại bài đang tập, xong bài thì mở bài kế tiếp còn dở. */
   const advance = (from: string) => {
-    const pending = new Set(useData.getState().draft?.sets.flatMap((s) => (s.done ? [] : [s.ex])));
+    const sets = useData.getState().draft?.sets ?? [];
+    const pending = new Set(sets.filter((s) => isWaiting(sets, s)).map((s) => s.ex));
     const at = exerciseIds.indexOf(from);
     setPicked(
       [...exerciseIds.slice(at), ...exerciseIds.slice(0, at)].find((id) => pending.has(id)),

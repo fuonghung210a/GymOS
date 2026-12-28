@@ -34,9 +34,19 @@ export interface Food {
 /** Mục tiêu cho một bài trong giáo án. */
 export interface ExercisePlan {
   sets: number;
+  /** Số reps cần đạt; có `maxReps` thì đây là mức thấp nhất. */
   reps: number;
+  /** Tập theo khoảng reps: mọi set đạt mức này thì mới tăng tạ (double progression). */
+  maxReps?: number;
+  /** RIR mục tiêu. */
+  minRir?: number;
+  maxRir?: number;
+  /** Số set khởi động điền sẵn khi bắt đầu buổi, không tính vào `sets`. */
+  warmups?: number;
   /** Giây nghỉ sau mỗi set. */
   rest: number;
+  /** Lưu ý riêng của giáo án cho bài này. */
+  note?: string;
 }
 
 export interface Template {
@@ -225,6 +235,8 @@ export interface AppData {
   hasSplit?: true | 2;
   /** Đã chuyển các set Dip cũ có ghi kg sang Assisted Dip; Dip từ nay có kg là đeo thêm tạ. */
   dipsMoved?: true;
+  /** Đã thêm giáo án Push A và xếp vào thứ Ba, để xoá hay đổi lịch thì không bị thêm lại. */
+  pushA?: true;
   profile?: Profile;
   /** Có khi đã kết nối Apple Health: lần gửi gần nhất đã đọc, kết quả, vài ký tự đầu của khoá. */
   health?: {

@@ -297,7 +297,7 @@ function increaseFinding(found: ReturnType<typeof increases>): Finding[] {
       area: 'Tập',
       tone: 'act',
       title: `${ready.length} bài đã sẵn sàng tăng tạ`,
-      evidence: 'Buổi gần nhất đủ số set, đủ số lần và vẫn còn dư sức ở mọi set.',
+      evidence: 'Buổi gần nhất đủ số set, đủ số lần và đúng mức còn dư sức ở mọi set.',
       action: `Buổi tới: ${ready.slice(0, 4).join('; ')}${ready.length > 4 ? `; và ${ready.length - 4} bài khác` : ''}.`,
       weight: 66,
       link: '/training',

@@ -71,6 +71,15 @@ const WARMUP = [
   [0.8, 3],
 ] as const;
 
+/** Chọn `count` set từ nhẹ tới nặng; một set thì lấy mức giữa, thiếu thì lặp lại set cuối. */
+export function pickWarmups<T>(ramp: T[], count: number): T[] {
+  if (!ramp.length) return [];
+  const last = ramp.length - 1;
+  if (count > last) return Array.from({ length: count }, (_, i) => ramp[Math.min(i, last)]);
+  if (count === 1) return [ramp[Math.floor(last / 2)]];
+  return Array.from({ length: count }, (_, i) => ramp[Math.round((i * last) / (count - 1))]);
+}
+
 /** Các set khởi động trước mức tạ chính; tạ đòn thì nhẹ nhất là đòn không 20 kg. */
 export function warmupSets(weight: number, barbell: boolean) {
   const sets: { weight: number; reps: number }[] = [];

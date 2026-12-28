@@ -2,7 +2,7 @@ import { kindFor } from '@/lib/load';
 import { normalize } from '@/lib/search';
 import type { AppData, Exercise, Template, Workout } from '@/types';
 import { exerciseCatalog, foodCatalog } from './catalog';
-import { sampleTemplates } from './seed';
+import { pushA, sampleTemplates } from './seed';
 
 type Named = { id: string; name: string };
 
@@ -95,6 +95,32 @@ function moveDips<T extends Workout | null>(workout: T, to: string): T {
 }
 
 /**
+ * Thêm Push A đúng một lần và xếp vào thứ Ba. Đứng đầu danh sách để mục tiêu của các bài chung lấy
+ * theo buổi này; các giáo án khác giữ nguyên. Bài trùng tên do người dùng tự tạo thì dùng bài đó.
+ */
+function addPushA(
+  { templates, schedule }: Pick<AppData, 'templates' | 'schedule'>,
+  exercises: Exercise[],
+): Pick<AppData, 'templates' | 'schedule' | 'pushA'> {
+  const own = (id: string) => {
+    if (exercises.some((e) => e.id === id)) return id;
+    const name = sameName(exerciseCatalog.find((e) => e.id === id)?.name ?? '');
+    return exercises.find((e) => sameName(e.name) === name)?.id ?? id;
+  };
+  const added: Template = {
+    ...pushA,
+    ex: pushA.ex.map(own),
+    plan: Object.fromEntries(Object.entries(pushA.plan!).map(([id, plan]) => [own(id), plan])),
+    swaps: pushA.swaps!.map((group) => group.map(own)),
+  };
+  return {
+    templates: [added, ...templates.filter((t) => t.id !== added.id)],
+    schedule: { ...schedule, 2: added.id },
+    pushA: true,
+  };
+}
+
+/**
  * Đưa dữ liệu từ bản cũ lên cấu trúc hiện tại. Kết quả chỉ phụ thuộc đầu vào, nên các thiết bị
  * tự nâng cấp giống hệt nhau và không tạo xung đột đồng bộ.
  */
@@ -106,6 +132,7 @@ export const upgradeData = (data: AppData): AppData => {
   const split = addSplit(data);
   const isAssistedDip = (e: Exercise) => sameName(e.name) === 'assisted dip';
   const dip = exercises.find((e) => isAssistedDip(e) && !e.hidden) ?? exercises.find(isAssistedDip);
+  const templates = dip && !dip.hidden ? assistDip(split.templates, dip.id) : split.templates;
   return {
     ...data,
     exercises,
@@ -114,7 +141,8 @@ export const upgradeData = (data: AppData): AppData => {
     measures: data.measures ?? [],
     inbody: data.inbody ?? [],
     ...split,
-    templates: dip && !dip.hidden ? assistDip(split.templates, dip.id) : split.templates,
+    templates,
+    ...(!data.pushA && addPushA({ templates, schedule: split.schedule }, exercises)),
     ...(dip &&
       !data.dipsMoved && {
         workouts: data.workouts.map((w) => moveDips(w, dip.id)),

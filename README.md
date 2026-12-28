@@ -97,6 +97,7 @@ Tính ngay trên máy theo quy tắc cố định, không cần đăng nhập ha
 - **Tiền ăn** (`src/lib/foodCost.ts`): tiền ăn thật theo nhật ký, cách bù đạm rẻ nhất, món nên đổi. Giá có sẵn chỉ là ước tính; bấm nút sửa cạnh món để nhập giá đã mua.
 - **Nhận xét** (`src/lib/insights.ts`): tiến bộ từng bài (theo sức, hoặc theo khối lượng khi giữ nguyên tạ mà tập nhiều hơn), số set mỗi nhóm cơ, đạm, cân nặng so với mục đích, giấc ngủ, InBody. Muốn đổi ngưỡng thì sửa trong file này.
 - **So các nhóm cơ** (`src/lib/muscleCompare.ts`): gộp tiến bộ các bài của từng nhóm rồi so với các nhóm còn lại của chính bạn, để biết nhóm nào tụt lại vì tập ít và nhóm nào tập đủ mà không lên. Cần ít nhất 3 nhóm có bài đủ 3 buổi trải trên 10 ngày.
+- **Tập theo khoảng reps** (`suggestIncrease`, `suggestDecrease` trong `src/lib/stats.ts`): giáo án ghi khoảng như 8–12 thì mọi set cùng mức tạ đạt 12, đúng RIR, mới tăng tạ; hai buổi liền không đủ 8 thì lùi. Push A (`src/data/seed.ts`) tập theo cách này.
 - **Mức tạ nên thử** (`src/lib/load.ts`): bước tăng theo dụng cụ và mức tạ đang tập. Bài có chữ Assisted hoặc "trợ lực" trong tên (kể cả bài tự tạo) ghi số kg **trợ lực**, nên giảm mới là tiến bộ.
 - **Tổng kết tuần** (`src/lib/week.ts`): **Nhận xét → Tổng kết tuần**, từ thứ Hai tới Chủ nhật, kèm một hai việc cho tuần sau. Chủ nhật và thứ Hai có lời nhắc ở trang Hôm nay.
 

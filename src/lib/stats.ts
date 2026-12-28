@@ -152,9 +152,19 @@ export const DEFAULT_PLAN: ExercisePlan = { sets: 3, reps: 10, rest: 90 };
 export const defaultPlan = (e: Pick<Exercise, 'kind'>): ExercisePlan =>
   kindOf(e) === 'time' ? { sets: 3, reps: 30, rest: 60 } : DEFAULT_PLAN;
 
+const range = (min: number, max = min) => (max > min ? `${min}–${max}` : `${min}`);
+
+/** "3 × 8–12" hoặc "4 × 10". */
+export const planLabel = (p: ExercisePlan) => `${p.sets} × ${range(p.reps, p.maxReps)}`;
+
+/** "RIR 1–2", rỗng khi giáo án không đặt. */
+export const rirLabel = (p: ExercisePlan) =>
+  p.minRir === undefined ? '' : `RIR ${range(p.minRir, p.maxRir)}`;
+
 /**
  * Mức tạ nên thử khi buổi trước làm đủ số set, mọi set đạt số reps mục tiêu và vẫn còn dư sức
- * (RIR từ 1). Bài đeo thêm tạ cũng tính; máy trợ lực thì là mức đỡ ít hơn. Null nếu chưa nên đổi.
+ * (RIR từ 1, hoặc theo giáo án). Giáo án có khoảng reps thì mọi set phải cùng mức tạ và đạt mức cao
+ * nhất. Bài đeo thêm tạ cũng tính; máy trợ lực thì là mức đỡ ít hơn. Null nếu chưa nên đổi.
  */
 export function suggestIncrease(
   previous: WorkoutSet[],
@@ -162,8 +172,10 @@ export function suggestIncrease(
   e: Loadable,
 ): { from: number; next: number } | null {
   if (kindOf(e) === 'time' || previous.length < plan.sets) return null;
-  const ready = previous.every((s) => s.weight > 0 && s.reps >= plan.reps && s.rir >= 1);
+  const { reps, maxReps = reps, minRir = 1 } = plan;
+  const ready = previous.every((s) => s.weight > 0 && s.reps >= maxReps && s.rir >= minRir);
   if (!ready) return null;
+  if (plan.maxReps && previous.some((s) => s.weight !== previous[0].weight)) return null;
   const weights = previous.map((s) => s.weight);
   if (isAssisted(e)) {
     const from = Math.min(...weights);
@@ -171,6 +183,33 @@ export function suggestIncrease(
   }
   const from = Math.max(...weights);
   return { from, next: from + loadStep(e, from) };
+}
+
+/**
+ * Mức tạ nên lùi về khi hai buổi liền ở cùng mức tạ đều có set không đủ số reps thấp nhất tại RIR
+ * mục tiêu. Dừng sớm khi còn dư sức thì không tính là hụt. Chỉ dùng cho giáo án có khoảng reps.
+ */
+export function suggestDecrease(
+  workouts: Workout[],
+  plan: ExercisePlan,
+  e: Measured,
+): { from: number; next: number } | null {
+  if (!plan.maxReps || kindOf(e) === 'time') return null;
+  const [last, before] = byDateDesc(workouts)
+    .map((w) => completedSets(w).filter((s) => s.ex === e.id))
+    .filter((sets) => sets.length);
+  if (!before) return null;
+  const load = (sets: WorkoutSet[]) => {
+    const weights = sets.map((s) => s.weight);
+    return isAssisted(e) ? Math.min(...weights) : Math.max(...weights);
+  };
+  const missed = (sets: WorkoutSet[]) =>
+    sets.some((s) => s.reps + s.rir - (plan.minRir ?? 1) < plan.reps);
+  const from = load(last);
+  if (!from || from !== load(before) || !missed(last) || !missed(before)) return null;
+  const step = loadStep(e, from);
+  const next = isAssisted(e) ? from + step : from - step;
+  return next > 0 ? { from, next } : null;
 }
 
 /** Đếm số lần dùng để đưa mục quen thuộc lên đầu danh sách. */
@@ -191,6 +230,13 @@ export const previousWarmups = (workouts: Workout[], exerciseId: string) =>
   byDateDesc(workouts)
     .map((w) => w.sets.filter((s) => s.ex === exerciseId && s.done && s.warmup))
     .find((sets) => sets.length) ?? [];
+
+/**
+ * Set còn phải tập. Đã vào set chính thì các set khởi động chưa tick coi như bỏ qua, để không giữ
+ * bài đó lại.
+ */
+export const isWaiting = (sets: WorkoutSet[], set: WorkoutSet) =>
+  !set.done && !(set.warmup && sets.some((s) => s.ex === set.ex && !s.warmup && s.done));
 
 /** Ghi chú gần nhất của bài này ở các buổi trước. */
 export const previousNote = (workouts: Workout[], exerciseId: string) =>
@@ -219,7 +265,7 @@ export function suggestSet(workouts: Workout[], e: Measured, index: number, plan
   const time = kindOf(e) === 'time' ? { time: true } : {};
   return s
     ? { weight: s.weight, reps: s.reps, rir: s.rir, ...time }
-    : { weight: 0, reps: plan.reps, rir: 2, ...time };
+    : { weight: 0, reps: plan.reps, rir: plan.maxRir ?? 2, ...time };
 }
 
 /** "70 × 8", "12 lần" hoặc "45 giây". */

@@ -6,12 +6,21 @@ import { upgradeData } from '@/data/upgrade';
 import { isUsable } from '@/lib/backup';
 import { today } from '@/lib/date';
 import { parseNum, uid } from '@/lib/format';
-import { warmupSets } from '@/lib/coach';
+import { pickWarmups, warmupSets } from '@/lib/coach';
 import { portionGrams, type FoodAmount } from '@/lib/foodText';
 import { store } from '@/lib/storage';
-import { defaultPlan, findExercise, findFood, previousWarmups, suggestSet } from '@/lib/stats';
+import {
+  defaultPlan,
+  findExercise,
+  findFood,
+  kindOf,
+  previousWarmups,
+  suggestSet,
+} from '@/lib/stats';
 import type {
   AppData,
+  Exercise,
+  ExercisePlan,
   Food,
   InBody,
   Meal,
@@ -288,6 +297,37 @@ export const beginWorkout = (templateId?: string) => openDraft(templateId, today
 export const beginPastWorkout = (date: string, templateId?: string) =>
   openDraft(templateId, date, true);
 
+type Load = Pick<WorkoutSet, 'weight' | 'reps'>;
+
+const asWarmup = (ex: string, { weight, reps }: Load, done: boolean): WorkoutSet => ({
+  ex,
+  weight,
+  reps,
+  rir: 5,
+  done,
+  warmup: true,
+});
+
+/** Các mức tạ khởi động nhẹ hơn tạ chính: theo buổi trước, chưa có thì tính theo tạ chính. */
+function warmupRamp(history: Workout[], e: Exercise, main: number): Load[] {
+  const used = previousWarmups(history, e.id).filter((s) => !main || s.weight < main);
+  return used.length ? used : warmupSets(main, e.equipment === 'Tạ đòn');
+}
+
+/** Các set điền sẵn của một bài theo giáo án. Ghi bù thì không đoán set khởi động. */
+function plannedSets(history: Workout[], e: Exercise, plan: ExercisePlan, past: boolean) {
+  const main: WorkoutSet[] = Array.from({ length: plan.sets }, (_, i) => ({
+    ex: e.id,
+    ...suggestSet(history, e, i, plan),
+    done: past,
+  }));
+  if (past || !plan.warmups || kindOf(e) !== 'weight') return main;
+  const ramp = warmupRamp(history, e, main[0].weight);
+  // Chưa biết tạ chính: để sẵn set cho người dùng điền số.
+  const warm = pickWarmups(ramp.length ? ramp : [{ weight: 0, reps: 10 }], plan.warmups);
+  return [...warm.map((s) => asWarmup(e.id, s, false)), ...main];
+}
+
 const openDraft = (templateId: string | undefined, date: string, past: boolean) =>
   update((d) => {
     if (d.draft) return;
@@ -301,11 +341,7 @@ const openDraft = (templateId: string | undefined, date: string, past: boolean) 
       date,
       name: t?.name || 'Buổi tập tự do',
       sets: (t?.ex ?? []).flatMap((ex) =>
-        Array.from({ length: plan[ex].sets }, (_, i) => ({
-          ex,
-          ...suggestSet(history, { ...findExercise(d.exercises, ex), id: ex }, i, plan[ex]),
-          done: past,
-        })),
+        plannedSets(history, { ...findExercise(d.exercises, ex), id: ex }, plan[ex], past),
       ),
       ...(past ? { past } : { started: Date.now() }),
       plan,
@@ -388,25 +424,19 @@ export const addWarmup = (ex: string) =>
     const lighter = (weight: number) => !main.weight || weight < main.weight;
     const own = draft.sets.filter((s) => s.ex === ex && s.warmup);
     const last = own.at(-1);
-    let added: Pick<WorkoutSet, 'weight' | 'reps'>[];
+    let added: Load[];
     if (last) {
       const step = last.weight - (own.at(-2)?.weight ?? last.weight);
       const next = last.weight + (step > 0 ? step : 5);
       added = [{ weight: lighter(next) ? next : last.weight, reps: last.reps }];
     } else {
       const history = d.workouts.filter((w) => w.id !== draft.id && w.date <= draft.date);
-      const barbell = findExercise(d.exercises, ex).equipment === 'Tạ đòn';
-      added = previousWarmups(history, ex).filter((s) => lighter(s.weight));
-      if (!added.length) added = warmupSets(main.weight, barbell);
+      added = warmupRamp(history, { ...findExercise(d.exercises, ex), id: ex }, main.weight);
       // Tạ chính quá nhẹ hoặc chưa nhập: để sẵn một set cho người dùng sửa số.
       if (!added.length) added = [main];
     }
     const done = isFinished(draft);
-    draft.sets.splice(
-      first,
-      0,
-      ...added.map(({ weight, reps }) => ({ ex, weight, reps, rir: 5, done, warmup: true })),
-    );
+    draft.sets.splice(first, 0, ...added.map((s) => asWarmup(ex, s, done)));
   });
 
 /** Đổi một set giữa khởi động và set chính; set khởi động luôn đứng trước set chính. */
@@ -453,12 +483,9 @@ export const swapDraftExercise = (from: string, to: string) =>
     if (first < 0) return;
     const exercise = { ...findExercise(d.exercises, to), id: to };
     const history = d.workouts.filter((w) => w.date <= draft.date);
-    const plan = draft.plan?.[from] ?? defaultPlan(exercise);
-    const sets = Array.from({ length: plan.sets }, (_, i) => ({
-      ex: to,
-      ...suggestSet(history, exercise, i, plan),
-      done: Boolean(draft.past),
-    }));
+    // Lưu ý viết cho bài cũ thì không mang sang bài mới.
+    const { note: _note, ...plan } = draft.plan?.[from] ?? defaultPlan(exercise);
+    const sets = plannedSets(history, exercise, plan, Boolean(draft.past));
     draft.plan = { ...draft.plan, [to]: plan };
     draft.sets = [
       ...draft.sets.slice(0, first),

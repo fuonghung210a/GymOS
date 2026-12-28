@@ -33,6 +33,54 @@ export const sampleTemplates: Template[] = split.map((t) => ({
   plan: Object.fromEntries(t.ex.map((id) => [id, { sets: 4, reps: 10, rest: 90 }])),
 }));
 
+const press = { sets: 3, minRir: 1, maxRir: 2, rest: 180 };
+const isolation = { sets: 3, reps: 10, maxReps: 15, minRir: 0, maxRir: 1, rest: 120 };
+
+/** Buổi Push ít set hơn (16 set), tập theo khoảng reps. */
+export const pushA: Template = {
+  id: 'push-a',
+  name: 'Push A',
+  ex: ['incline-press', 'smith-bp', 'pec-deck', 'cable-lr', 'oh-ext'],
+  plan: {
+    'incline-press': {
+      ...press,
+      reps: 8,
+      maxReps: 12,
+      warmups: 3,
+      note: 'Giữ biên độ như nhau ở mọi set, hạ có kiểm soát.',
+    },
+    'smith-bp': {
+      ...press,
+      reps: 6,
+      maxReps: 10,
+      warmups: 1,
+      note: 'Giữ chắc bả vai, đặt chốt an toàn.',
+    },
+    'pec-deck': {
+      ...isolation,
+      note: 'Kiểm soát lúc ngực căng, không để khó chịu ở vai. Set cuối có thể tập tới hết sức.',
+    },
+    'cable-lr': {
+      ...isolation,
+      sets: 4,
+      reps: 12,
+      maxReps: 20,
+      rest: 90,
+      warmups: 1,
+      note: 'Mỗi bên 4 set, ghi số của bên yếu hơn. Không lấy đà, không nhún vai. Set cuối có thể tập tới hết sức.',
+    },
+    'oh-ext': {
+      ...isolation,
+      warmups: 1,
+      note: 'Giữ yên cánh tay trên, căng ở mức thoải mái. Set cuối có thể tập tới hết sức.',
+    },
+  },
+  swaps: [
+    ['incline-press', 'smith-incline', 'db-incline-bp'],
+    ['smith-bp', 'chest-press', 'db-bp'],
+  ],
+};
+
 const costRows: [string, number, number][] = [
   ['Ức gà sống', 85000, 230],
   ['Trứng gà (10 quả)', 30000, 63],
@@ -122,6 +170,7 @@ export function createInitialData(): AppData {
     schedule: {},
     hasSplit: 2,
     dipsMoved: true,
+    pushA: true,
     supplements: [
       { id: uid(), name: 'Whey Isolate', left: 24, total: 60, price: 1800000 },
       { id: uid(), name: 'Creatine', left: 45, total: 60, price: 350000 },
