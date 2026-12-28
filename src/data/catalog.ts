@@ -41,6 +41,7 @@ low-cable-fly|Low-to-High Cable Fly|Ngực|Vai|Fly|Cáp|w|Kéo từ dưới lên
 push-up|Hít đất (Push-up)|Ngực|Tay sau|Horizontal push|Không tạ|b|Thân thành một đường thẳng, khuỷu chếch khoảng 45 độ.
 incline-push-up|Hít đất kê tay cao|Ngực|Tay sau|Horizontal push|Không tạ|b|Kê tay lên ghế, dễ hơn hít đất thường.
 dip|Xà kép (Dip)|Ngực|Tay sau|Vertical push|Không tạ|b|Nghiêng người về trước để dồn vào ngực.
+assisted-dip|Assisted Dip|Ngực|Tay sau|Vertical push|Máy|b|Giảm dần mức trợ lực theo thời gian, hơi nghiêng người về trước.
 deadlift|Conventional Deadlift|Lưng|Đùi sau|Hip hinge|Tạ đòn|w|Thanh sát ống chân, siết lưng trước khi kéo.
 bb-row|Barbell Row|Lưng|Tay trước|Horizontal pull|Tạ đòn|w|Gập hông giữ lưng thẳng, kéo thanh về bụng.
 pendlay-row|Pendlay Row|Lưng|Tay trước|Horizontal pull|Tạ đòn|w|Đặt tạ xuống sàn sau mỗi lần kéo.

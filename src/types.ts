@@ -223,6 +223,8 @@ export interface AppData {
    * true: bản đầu, chỉ có một buổi Leg; 2: Leg tách thành Quad và Hamstring.
    */
   hasSplit?: true | 2;
+  /** Đã chuyển các set Dip cũ có ghi kg sang Assisted Dip; Dip từ nay có kg là đeo thêm tạ. */
+  dipsMoved?: true;
   profile?: Profile;
   /** Có khi đã kết nối Apple Health: lần gửi gần nhất đã đọc, kết quả, vài ký tự đầu của khoá. */
   health?: {

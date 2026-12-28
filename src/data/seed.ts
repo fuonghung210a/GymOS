@@ -7,10 +7,11 @@ const split: Omit<Template, 'plan'>[] = [
   {
     id: 'ppl-push',
     name: 'Push',
-    ex: ['incline-press', 'chest-press', 'dip', 'pec-deck', 'LR'],
+    ex: ['incline-press', 'chest-press', 'assisted-dip', 'pec-deck', 'LR'],
     swaps: [
       ['incline-press', 'smith-incline', 'db-incline-bp'],
       ['chest-press', 'smith-bp', 'db-bp'],
+      ['assisted-dip', 'dip'],
     ],
   },
   {
@@ -73,7 +74,7 @@ export function createInitialData(): AppData {
         sets: [
           ...demoSets('incline-press', 40, 10),
           ...demoSets('chest-press', 50, 10),
-          ...demoSets('dip', 0, 8),
+          ...demoSets('assisted-dip', 25, 8),
           ...demoSets('pec-deck', 40, 12),
           ...demoSets('LR', 8, 12),
         ],
@@ -83,7 +84,7 @@ export function createInitialData(): AppData {
         date: daysAgo(3),
         name: 'Pull',
         sets: [
-          ...demoSets('assisted-pull-up', 0, 8),
+          ...demoSets('assisted-pull-up', 30, 8),
           ...demoSets('chest-row', 40, 10),
           ...demoSets('LAT', 45, 10),
           ...demoSets('single-lat', 20, 12),
@@ -120,6 +121,7 @@ export function createInitialData(): AppData {
     inbody: [],
     schedule: {},
     hasSplit: 2,
+    dipsMoved: true,
     supplements: [
       { id: uid(), name: 'Whey Isolate', left: 24, total: 60, price: 1800000 },
       { id: uid(), name: 'Creatine', left: 45, total: 60, price: 350000 },

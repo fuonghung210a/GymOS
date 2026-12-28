@@ -4,6 +4,7 @@ import { Field, FormModal, sameLabel, SelectField, TextArea } from '@/components
 import { Icon } from '@/components/Icon';
 import { EQUIPMENT, MUSCLE_GROUPS } from '@/data/constants';
 import { shiftDate, today } from '@/lib/date';
+import { kindFor } from '@/lib/load';
 import { completedSets, defaultPlan, findExercise, kindOf, templateOn } from '@/lib/stats';
 import {
   addDraftExercise,
@@ -19,7 +20,7 @@ import { describeExercise, ExerciseBrowser } from './ExerciseBrowser';
 
 const KIND_OPTIONS: [ExerciseKind, string][] = [
   ['weight', 'Theo mức tạ (kg × reps)'],
-  ['bodyweight', 'Không tạ, theo số lần'],
+  ['bodyweight', 'Không tạ hoặc trợ lực, theo số lần'],
   ['time', 'Giữ theo thời gian (giây)'],
 ];
 
@@ -44,7 +45,7 @@ export function ExerciseForm({ exercise, name, onSaved }: ExerciseFormProps) {
           pattern: v.pattern,
           cue: v.cue,
           equipment: v.equipment,
-          kind: v.kind as ExerciseKind,
+          kind: kindFor(v.name, v.kind as ExerciseKind),
         });
         closeModal();
         toast('Đã lưu bài tập');

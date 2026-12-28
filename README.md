@@ -70,14 +70,15 @@ Lượng hiểu được `nửa`, `rưỡi`, `1/2`, `lạng`, `cân`, `đĩa`, `
 
 **Tập luyện → Ghi bằng chữ**, hoặc nút cùng tên trong buổi đang tập. Mỗi bài một dòng, app hiện cách nó hiểu để bạn xem lại rồi mới lưu:
 
-| Gõ                                                    | App hiểu                        |
-| ----------------------------------------------------- | ------------------------------- |
-| `pull up 4 set, set 1 40kg 12 rep, set 2 45kg 12 rep` | Hai set, và báo còn thiếu 2 set |
-| `bench 60x10 60x8 65x6`                               | Ba set, kg × số lần             |
-| `squat 4x8 80kg`                                      | 4 set × 8 lần, 80 kg            |
-| `plank 3 set 45 giây`                                 | Ba set giữ 45 giây              |
+| Gõ                                                    | App hiểu                                         |
+| ----------------------------------------------------- | ------------------------------------------------ |
+| `pull up 4 set, set 1 40kg 12 rep, set 2 45kg 12 rep` | Hai set, và báo còn thiếu 2 set                  |
+| `bench 60x10 60x8 65x6`                               | Ba set, kg × số lần                              |
+| `squat 4x8 80kg`                                      | 4 set × 8 lần, 80 kg                             |
+| `plank 3 set 45 giây`                                 | Ba set giữ 45 giây                               |
+| `bench khởi động 4x20, 4x25, 4x30, 3x8 60kg`          | Khởi động 4 lần ở 20, 25, 30 kg, rồi 3 set chính |
 
-Thêm được `rir 1`, `khởi động`, `hôm qua` và dòng `Buổi Pull` để đặt tên. Chạy ngay trên máy, không cần AI. Cách đọc câu và tên gọi tắt của từng bài nằm trong `src/lib/workoutText.ts`.
+Thêm được `rir 1`, `khởi động`, `hôm qua` và dòng `Buổi Pull` để đặt tên. `khởi động` (hoặc `kđ`) tính cho cả dãy tạ tăng dần đứng sau, tới set chính; muốn nói rõ thì viết `set chính`. Set khởi động được lưu nhưng không tính vào khối lượng, kỷ lục hay số set. Chạy ngay trên máy, không cần AI. Cách đọc câu và tên gọi tắt của từng bài nằm trong `src/lib/workoutText.ts`.
 
 ## Đánh giá tự động
 
@@ -88,7 +89,7 @@ Tính ngay trên máy theo quy tắc cố định, không cần đăng nhập ha
 - **Tiền ăn** (`src/lib/foodCost.ts`): tiền ăn thật theo nhật ký, cách bù đạm rẻ nhất, món nên đổi. Giá có sẵn chỉ là ước tính; bấm nút sửa cạnh món để nhập giá đã mua.
 - **Nhận xét** (`src/lib/insights.ts`): tiến bộ từng bài (theo sức, hoặc theo khối lượng khi giữ nguyên tạ mà tập nhiều hơn), số set mỗi nhóm cơ, đạm, cân nặng so với mục đích, giấc ngủ, InBody. Muốn đổi ngưỡng thì sửa trong file này.
 - **So các nhóm cơ** (`src/lib/muscleCompare.ts`): gộp tiến bộ các bài của từng nhóm rồi so với các nhóm còn lại của chính bạn, để biết nhóm nào tụt lại vì tập ít và nhóm nào tập đủ mà không lên. Cần ít nhất 3 nhóm có bài đủ 3 buổi trải trên 10 ngày.
-- **Mức tạ nên thử** (`src/lib/load.ts`): bước tăng theo dụng cụ và mức tạ đang tập. Bài Assisted ghi số kg **trợ lực**, nên giảm mới là tiến bộ.
+- **Mức tạ nên thử** (`src/lib/load.ts`): bước tăng theo dụng cụ và mức tạ đang tập. Bài có chữ Assisted hoặc "trợ lực" trong tên (kể cả bài tự tạo) ghi số kg **trợ lực**, nên giảm mới là tiến bộ.
 - **Tổng kết tuần** (`src/lib/week.ts`): **Nhận xét → Tổng kết tuần**, từ thứ Hai tới Chủ nhật, kèm một hai việc cho tuần sau. Chủ nhật và thứ Hai có lời nhắc ở trang Hôm nay.
 
 ## InBody

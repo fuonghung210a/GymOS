@@ -9,7 +9,7 @@ import { parseNum, uid } from '@/lib/format';
 import { warmupSets } from '@/lib/coach';
 import { portionGrams, type FoodAmount } from '@/lib/foodText';
 import { store } from '@/lib/storage';
-import { defaultPlan, findExercise, findFood, suggestSet } from '@/lib/stats';
+import { defaultPlan, findExercise, findFood, previousWarmups, suggestSet } from '@/lib/stats';
 import type {
   AppData,
   Food,
@@ -375,23 +375,52 @@ export function addSetsToDraft(sets: WorkoutSet[]) {
     });
 }
 
-/** Chèn set khởi động trước set chính đầu tiên. Trả về false nếu mức tạ quá nhẹ. */
-export function addWarmup(ex: string) {
-  const { draft, exercises } = useData.getState();
-  const first = draft?.sets.findIndex((s) => s.ex === ex && !s.warmup) ?? -1;
-  if (!draft || first < 0) return false;
-  const barbell = findExercise(exercises, ex).equipment === 'Tạ đòn';
-  const sets = warmupSets(draft.sets[first].weight, barbell);
-  if (!sets.length) return false;
+/**
+ * Thêm set khởi động trước set chính đầu tiên. Lần đầu: lấy lại các mức tạ khởi động buổi trước,
+ * chưa có thì tính theo tạ chính. Bấm nữa: thêm một set, tăng theo nấc vừa dùng.
+ */
+export const addWarmup = (ex: string) =>
   update((d) => {
-    d.draft!.sets.splice(
+    const { draft } = d;
+    const first = draft?.sets.findIndex((s) => s.ex === ex && !s.warmup) ?? -1;
+    if (!draft || first < 0) return;
+    const main = draft.sets[first];
+    const lighter = (weight: number) => !main.weight || weight < main.weight;
+    const own = draft.sets.filter((s) => s.ex === ex && s.warmup);
+    const last = own.at(-1);
+    let added: Pick<WorkoutSet, 'weight' | 'reps'>[];
+    if (last) {
+      const step = last.weight - (own.at(-2)?.weight ?? last.weight);
+      const next = last.weight + (step > 0 ? step : 5);
+      added = [{ weight: lighter(next) ? next : last.weight, reps: last.reps }];
+    } else {
+      const history = d.workouts.filter((w) => w.id !== draft.id && w.date <= draft.date);
+      const barbell = findExercise(d.exercises, ex).equipment === 'Tạ đòn';
+      added = previousWarmups(history, ex).filter((s) => lighter(s.weight));
+      if (!added.length) added = warmupSets(main.weight, barbell);
+      // Tạ chính quá nhẹ hoặc chưa nhập: để sẵn một set cho người dùng sửa số.
+      if (!added.length) added = [main];
+    }
+    const done = isFinished(draft);
+    draft.sets.splice(
       first,
       0,
-      ...sets.map((s) => ({ ex, ...s, rir: 5, done: false, warmup: true })),
+      ...added.map(({ weight, reps }) => ({ ex, weight, reps, rir: 5, done, warmup: true })),
     );
   });
-  return true;
-}
+
+/** Đổi một set giữa khởi động và set chính; set khởi động luôn đứng trước set chính. */
+export const toggleWarmup = (index: number) =>
+  update((d) => {
+    const set = d.draft?.sets[index];
+    if (!d.draft || !set) return;
+    const { sets } = d.draft;
+    sets.splice(index, 1);
+    const { warmup, ...rest } = set;
+    const firstMain = sets.findIndex((s) => s.ex === set.ex && !s.warmup);
+    const at = firstMain < 0 ? sets.findLastIndex((s) => s.ex === set.ex) + 1 || index : firstMain;
+    sets.splice(at, 0, warmup ? rest : { ...rest, warmup: true });
+  });
 
 export const setDraftNote = (ex: string, text: string) =>
   update((d) => {

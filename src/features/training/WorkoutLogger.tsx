@@ -14,6 +14,7 @@ import {
   METRICS,
   previousNote,
   previousSets,
+  previousWarmups,
   setLabel,
   suggestIncrease,
   volume,
@@ -30,6 +31,7 @@ import {
   setDraftNote,
   swapDraftExercise,
   toggleDraftSet,
+  toggleWarmup,
   useData,
   type SetField,
 } from '@/store/data';
@@ -137,6 +139,7 @@ function ExerciseCard({
   const kind = kindOf(exercise);
   const plan = draft.plan?.[exerciseId] ?? defaultPlan(exercise);
   const previous = previousSets(workouts, exerciseId);
+  const oldWarmups = previousWarmups(workouts, exerciseId);
   const nextWeight = isFinished(draft)
     ? undefined
     : suggestIncrease(previous, plan, exercise)?.next;
@@ -153,12 +156,12 @@ function ExerciseCard({
       : (draft.swaps?.find((group) => group.includes(exerciseId)) ?? [])
           .map((id) => findExercise(exercises, id))
           .filter((e) => e.id && !e.hidden && !inDraft.has(e.id));
-  const canWarmUp =
-    kind === 'weight' && !warmups && !isFinished(draft) && !rows.some((r) => r.set.done);
 
   const live = !isFinished(draft);
   const current = live ? rows.findIndex((r) => !r.set.done) : -1;
   const working = rows.filter((r) => !r.set.warmup);
+  const canWarmUp =
+    kind === 'weight' && working.length > 0 && (!live || !working.some((r) => r.set.done));
   const doneCount = working.filter((r) => r.set.done).length;
   // Set khởi động đứng trước, không đánh số chung với set chính.
   const nameOf = (row: number) =>
@@ -289,14 +292,24 @@ function ExerciseCard({
               <tbody>
                 {rows.map(({ set, index }, row) => {
                   const i = row - warmups;
-                  const old = set.warmup ? undefined : (previous[i] ?? previous.at(-1));
+                  const old = set.warmup ? oldWarmups[row] : (previous[i] ?? previous.at(-1));
                   const name = nameOf(row);
                   return (
                     <tr
                       key={index}
                       className={set.done ? 'done' : row === current ? 'current' : ''}
                     >
-                      <td>{set.warmup ? <abbr title="Khởi động">KĐ</abbr> : i + 1}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="set-kind"
+                          aria-label={`Đổi ${name} thành ${set.warmup ? 'set chính' : 'set khởi động'}`}
+                          title={set.warmup ? 'Đổi thành set chính' : 'Đổi thành set khởi động'}
+                          onClick={() => toggleWarmup(index)}
+                        >
+                          {set.warmup ? 'KĐ' : i + 1}
+                        </button>
+                      </td>
                       <td className="muted">{old ? setLabel(old) : '—'}</td>
                       {SET_FIELDS.map((field) => (
                         <td key={field}>
@@ -336,14 +349,7 @@ function ExerciseCard({
               Thêm set
             </Button>
             {canWarmUp && (
-              <Button
-                small
-                variant="ghost"
-                onClick={() => {
-                  if (!addWarmup(exerciseId))
-                    toast('Nhập mức tạ set đầu trước, hoặc tạ đang quá nhẹ');
-                }}
-              >
+              <Button small variant="ghost" onClick={() => addWarmup(exerciseId)}>
                 Thêm set khởi động
               </Button>
             )}
@@ -355,7 +361,9 @@ function ExerciseCard({
               onBlur={(e) => setDraftNote(exerciseId, e.target.value)}
             />
           </div>
-          <p className="footnote">{exercise.cue}</p>
+          <p className="footnote">
+            {exercise.cue} Bấm vào số thứ tự set để đổi set đó thành khởi động (KĐ).
+          </p>
         </div>
       )}
     </section>

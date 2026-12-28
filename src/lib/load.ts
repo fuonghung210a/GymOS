@@ -1,11 +1,21 @@
-import type { Exercise, WorkoutSet } from '@/types';
+import type { Exercise, ExerciseKind, WorkoutSet } from '@/types';
 
 /** Phần thông tin của bài đủ để biết số kg đã ghi có nghĩa gì. */
 export type Loadable = Pick<Exercise, 'kind'> &
-  Partial<Pick<Exercise, 'equipment' | 'group' | 'pattern'>>;
+  Partial<Pick<Exercise, 'name' | 'equipment' | 'group' | 'pattern'>>;
 
-/** Máy trợ lực, ví dụ Assisted Pull-up: số kg là phần được đỡ, nên càng ít càng khó. */
-export const isAssisted = (e: Loadable) => e.kind === 'bodyweight' && e.equipment === 'Máy';
+const namedAssisted = (name = '') => /\bassisted\b|trợ lực/i.test(name.normalize('NFC'));
+
+/**
+ * Bài trợ lực, ví dụ Assisted Pull-up, Assisted Dip: số kg là phần được đỡ, nên càng ít càng khó.
+ * Bài tự tạo thì nhận theo tên, dù chọn dụng cụ gì.
+ */
+export const isAssisted = (e: Loadable) =>
+  e.kind === 'bodyweight' && (e.equipment === 'Máy' || namedAssisted(e.name));
+
+/** Bài tên Assisted mà để cách tính "theo mức tạ" thì càng được đỡ nhiều lại càng tính là khoẻ. */
+export const kindFor = (name: string, kind: ExerciseKind = 'weight'): ExerciseKind =>
+  kind === 'weight' && namedAssisted(name) ? 'bodyweight' : kind;
 
 /** Tên của ô kg, theo cách tính của bài. */
 export const loadLabel = (e: Loadable) =>

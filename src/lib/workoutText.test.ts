@@ -77,6 +77,54 @@ describe('đọc buổi tập bằng chữ', () => {
     expect(brief(text)).toEqual([expected]);
   });
 
+  it.each([
+    ['bench 4x20, 4x25, 4x30', 'BP: 20x4 25x4 30x4'],
+    ['bench khởi động 4x20, 4x25, 4x30', 'BP: KĐ 20x4 KĐ 25x4 KĐ 30x4'],
+    ...[
+      'bench khởi động 4x20, 4x25, 4x30, 3x8 60kg',
+      'bench khởi động 4x20kg, 4x25kg, 4x30kg, 3x8 60kg',
+      'bench kđ 4x20kg, 4x25, 4x30, 60kg 8 8 8',
+      'bench kđ 4x20 4x25 4x30 3x8 60kg',
+      'bench kđ 4x20 4x25 4x30 60kg 3x8',
+      'bench kđ 4x20 4x25 4x30 60x8 60x8 60x8',
+      'bench\nkđ\n4x20\n4x25\n4x30\n60kg 8 8 8',
+      'bench kđ 20kg 4 rep, 25kg, 30kg, 60kg 3x8',
+      'bench 3x8 60kg, kđ 4x20, 4x25, 4x30',
+    ].map((text) => [text, 'BP: KĐ 20x4 KĐ 25x4 KĐ 30x4 60x8 60x8 60x8']),
+    ['bench kđ 4x20, 4x25, 5x60, 5x60', 'BP: KĐ 20x4 KĐ 25x4 60x5 60x5'],
+    ['bench kđ 20x10, 40x6, 50x3, 60x8, 60x8', 'BP: KĐ 20x10 KĐ 40x6 KĐ 50x3 60x8 60x8'],
+    ['bench kđ 20x10, 40x6, 50x3, set chính 60x3', 'BP: KĐ 20x10 KĐ 40x6 KĐ 50x3 60x3'],
+    ['bench kđ 20kg, 25kg, 4 rep', 'BP: KĐ 20x4 KĐ 25x4'],
+    ['bench kđ 2x10 20kg 3x8 60kg', 'BP: KĐ 20x10 KĐ 20x10 60x8 60x8 60x8'],
+    // Không nói rõ thì đừng nuốt set chính vào khởi động.
+    ['bench kđ 20x10, 60x8, 60x8', 'BP: KĐ 20x10 60x8 60x8'],
+    ['bench kđ 20x10, 60x8, 65x6', 'BP: KĐ 20x10 60x8 65x6'],
+    ['bench kđ 20kg 10 rep, 60kg, 8 rep, 8 rep', 'BP: KĐ 20x10 60x8 60x8'],
+    [
+      'assisted pull up kđ 4x40, 4x35, 3x8 20kg',
+      'assisted-pull-up: KĐ 40x4 KĐ 35x4 20x8 20x8 20x8',
+    ],
+  ])('mức tạ khởi động: %s', (text, expected) => {
+    expect(brief(text)).toEqual([expected]);
+    expect(read(text).items[0].issue).toBeUndefined();
+  });
+
+  it.each([
+    ['assisted dips 30x8 25x8', 'assisted-dip: 30x8 25x8'],
+    ['assisted dip 3x8 30kg', 'assisted-dip: 30x8 30x8 30x8'],
+    ['dip trợ lực kđ 4x40, 4x35, 3x8 30kg', 'assisted-dip: KĐ 40x4 KĐ 35x4 30x8 30x8 30x8'],
+    ['pull up trợ lực 3x8 30kg', 'assisted-pull-up: 30x8 30x8 30x8'],
+    ['dips 3x8', 'dip: 0x8 0x8 0x8'],
+    ['xà kép 3x8', 'dip: 0x8 0x8 0x8'],
+  ])('bài trợ lực: %s', (text, expected) => {
+    expect(brief(text)).toEqual([expected]);
+  });
+
+  it('4x8, 4x10 không ghi kg thì vẫn hỏi, vì có thể là số lần', () => {
+    expect(read('bench 4x8, 4x10, 4x12').items[0].issue).toContain('Thiếu số kg');
+    expect(read('bench kđ 2x15, 3x10 60kg').items[0].issue).toContain('Thiếu số kg');
+  });
+
   it('nhiều bài, ngăn bằng dòng mới, dấu phẩy, "rồi" hoặc không ngăn', () => {
     const want = ['BP: 60x8 60x8', 'SQ: 100x5', 'plank: 0x60'];
     expect(brief('bench 60x8 60x8\nsquat 100x5\nplank 60 giây')).toEqual(want);

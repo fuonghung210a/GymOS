@@ -1,4 +1,5 @@
 import type { Exercise, Workout, WorkoutSet } from '@/types';
+import { isAssisted } from './load';
 import { normalize, search } from './search';
 import { countUsage, kindOf } from './stats';
 
@@ -54,6 +55,9 @@ const ALIASES: Record<string, string[]> = {
   'pec-deck': ['ep nguc', 'fly', 'pec deck'],
   'push-up': ['chong day'],
   'pull-up': ['du xa', 'len xa'],
+  dip: ['dips', 'xa kep'],
+  'assisted-dip': ['assisted dips', 'dip tro luc', 'dips tro luc', 'xa kep tro luc', 'dip may'],
+  'assisted-pull-up': ['pull up tro luc', 'keo xa tro luc', 'du xa tro luc'],
   abduction: ['mo hong', 'banh dui'],
 };
 
@@ -65,6 +69,7 @@ const TOKENS: [type: TokenType, pattern: RegExp][] = (
   [
     ['yesterday', String.raw`hom qua\b`],
     ['warm', String.raw`(?:khoi dong|warm[ -]?up|kd)\b`],
+    ['main', String.raw`(?:(?:sets?|hiep)\s*)?chinh\b`],
     // Giờ nghỉ và góc ghế là số nhưng không phải kết quả của set.
     // Số thứ tự đầu dòng: "1. Bench".
     ['skip', String.raw`(?<=(?:^|\n)[ \t]*)(?:\d+[.)]|-)\s*(?=[a-z])`],
@@ -99,6 +104,7 @@ const TOKENS: [type: TokenType, pattern: RegExp][] = (
 type TokenType =
   | 'yesterday'
   | 'warm'
+  | 'main'
   | 'skip'
   | 'same'
   | 'last'
@@ -184,6 +190,14 @@ function segmentsOf(tokens: Token[]) {
     if (isMarker(t)) {
       // "pull up set 1 40kg": tên bài đứng riêng, "set 1" mở đoạn mới.
       cut();
+    } else if (t.type === 'main') {
+      // "khởi động 20x10 set chính 60x8"; còn "3 set chính 60x8" thì vẫn là một đoạn.
+      if (current.some((x) => x.type === 'warm')) cut();
+    } else if (t.type === 'warm') {
+      // "3x8 60kg khởi động 20x10"; còn "20x10 khởi động" thì chữ này là của set vừa viết.
+      const follows = tokens[i + 1]?.type ?? '';
+      if (hasReps(current) && ['cross', 'weight', 'pounds', 'number', 'count'].includes(follows))
+        cut();
     } else if (isName(t) && !isName(tokens[i - 1] ?? t) && hasReps(current)) {
       const next = tokens.slice(i).findIndex((x) => x.type === 'break' || isMarker(x));
       const rest = tokens.slice(i, next < 0 ? undefined : i + next);
@@ -198,7 +212,12 @@ function segmentsOf(tokens: Token[]) {
 const POUND = 0.45359;
 
 /** Gom các số của một đoạn thành set, chưa điền phần thiếu. */
-function readSegment(tokens: Token[], kind: ReturnType<typeof kindOf>, weightKnown: boolean) {
+function readSegment(
+  tokens: Token[],
+  kind: ReturnType<typeof kindOf>,
+  weightKnown: boolean,
+  repsFirst: Set<Token>,
+) {
   const marker = tokens.find((t) => isMarker(t));
   const weighted = tokens.some((t) => t.type === 'weight' || t.type === 'pounds');
   const counted = tokens.some((t) => t.type === 'reps' || t.type === 'seconds');
@@ -225,7 +244,8 @@ function readSegment(tokens: Token[], kind: ReturnType<typeof kindOf>, weightKno
   const leading = bare.length > 0 && firstIsWeight();
   let seen = 0;
 
-  for (const { type, groups } of tokens) {
+  for (const token of tokens) {
+    const { type, groups } = token;
     const value = numberOf(groups[0]);
     if (type === 'weight') events.push({ weight: value });
     else if (type === 'pounds') events.push({ weight: Math.round(value * POUND * 10) / 10 });
@@ -246,7 +266,8 @@ function readSegment(tokens: Token[], kind: ReturnType<typeof kindOf>, weightKno
         events.push(setsFirst ? { weight: c, reps: b } : { weight: a, reps: b });
         count = setsFirst ? a : c;
       } else if (groups[1]) events.push({ weight: a }, { reps: b });
-      else if (kg.test(groups[3] ?? '')) events.push({ weight: b }, { reps: a });
+      else if (kg.test(groups[3] ?? '') || repsFirst.has(token))
+        events.push({ weight: b }, { reps: a });
       else {
         const setsFirst =
           !marker &&
@@ -276,10 +297,9 @@ function readSegment(tokens: Token[], kind: ReturnType<typeof kindOf>, weightKno
   }
   // Chỉ có mức tạ: để dành cho số lần ở đoạn sau, hoặc mỗi mức là một set.
   if (!sets.length) sets = weights.map((weight) => ({ weight }));
-  const warmup = tokens.some((t) => t.type === 'warm');
   sets = sets.map((s, i) => {
     const rir = rirs.get(i + 1) ?? rirs.get(0);
-    return { ...s, ...(rir !== undefined && { rir }), ...(warmup && { warmup }) };
+    return { ...s, ...(rir !== undefined && { rir }) };
   });
 
   const same = tokens.find((t) => t.type === 'same')?.groups[0];
@@ -298,8 +318,141 @@ function readSegment(tokens: Token[], kind: ReturnType<typeof kindOf>, weightKno
   };
 }
 
+/**
+ * "khởi động 4x20 4x25 3x8 60kg" không có dấu phẩy: tách để mỗi mức tạ là một đoạn. `joined` là các
+ * đoạn vốn viết liền với đoạn trước.
+ */
+function splitWarmup(segments: Token[][]) {
+  const joined = new Set<Token[]>();
+  let warm = false;
+  const split = segments.flatMap((segment) => {
+    if (segment.some((t) => t.type === 'main')) warm = false;
+    else if (segment.some((t) => t.type === 'warm')) warm = true;
+    if (!warm || segment.some(isMarker)) return [segment];
+    const isLoad = (t: Token) => t.type === 'weight' || t.type === 'pounds';
+    // "4 rep 20kg 4 rep 25kg": số lần đứng trước thì giữ nguyên, readSegment tự ghép cặp.
+    const lead = segment.find((t) => t.type === 'cross' || isLoad(t) || hasReps([t]));
+    const lastCross = segment.findLastIndex((t) => t.type === 'cross');
+    /** "4x25 60kg 3x8" ghi tạ trước, "2x10 20kg 3x8 60kg" ghi tạ sau. */
+    const loadFirst = !segment.slice(lastCross).some(isLoad);
+    /**
+     * "20x10" hay "4x20kg" đã đủ tạ và số lần, nên mức tạ đứng sau là của set khác. Xuống dòng cũng
+     * vậy; mẫu của "20x10" lấy luôn dấu xuống dòng đứng sau.
+     */
+    const loaded = ({ type, groups: [a, kg, , unit], text }: Token) =>
+      type === 'cross' &&
+      Boolean(kg || /^k/i.test(unit ?? '') || numberOf(a) > 12 || text.includes('\n'));
+    const parts: Token[][] = [[]];
+    segment.forEach((t, i) => {
+      const current = parts.at(-1)!;
+      const crossed = current.some((x) => x.type === 'cross');
+      const opens =
+        lead?.type === 'cross'
+          ? (crossed && t.type === 'cross') ||
+            (isLoad(t) && (current.some(loaded) || (crossed && loadFirst && i < lastCross))) ||
+            // "20x10 3 set 60x8": số set của phần sau.
+            (crossed && t.type === 'count' && segment.slice(i).some((x) => x.type === 'cross'))
+          : lead && isLoad(lead) && isLoad(t) && current.some(isLoad) && hasReps(current);
+      if (opens) {
+        parts.push([]);
+        if (!segment[i - 1].text.includes('\n')) joined.add(parts.at(-1)!);
+      }
+      parts.at(-1)!.push(t);
+    });
+    return parts;
+  });
+  return { segments: split, joined };
+}
+
+/**
+ * "4x20, 4x25, 4x30": cùng số lần, tạ tăng dần. Không ghi kg nên phải nhìn cả dãy mới biết số sau
+ * là mức tạ. Dưới 20 thì có thể là số lần (4x8, 4x10), nên để người dùng ghi rõ kg.
+ */
+function rampCrosses(segments: Token[][], heavier: (a: number, b: number) => boolean) {
+  const found: Token[] = [];
+  let ramp = false;
+  let known = false;
+  for (const segment of segments) {
+    // Đã nói mức tạ thì "4x20" là 4 set 20 lần, trừ khi chuyển sang kể set khởi động.
+    if (segment.some((t) => t.type === 'warm')) known = false;
+    if (segment.some((t) => t.type === 'weight' || t.type === 'pounds')) known = true;
+    if (known) continue;
+    if (segment.some((t) => isMarker(t) || t.type === 'count')) continue;
+    for (const t of segment) {
+      if (t.type !== 'cross') continue;
+      const [reps, kgBefore, load, unit, third] = t.groups;
+      const isReps = new RegExp(`^(?:${REP})$`).test(unit ?? '');
+      if (kgBefore || third || isReps || !/^\d+$/.test(reps!)) continue;
+      if (numberOf(reps) > 12 || numberOf(load) < 20) continue;
+      const before = found.at(-1);
+      ramp ||= before?.groups[0] === reps && heavier(numberOf(load), numberOf(before?.groups[2]));
+      ramp ||= numberOf(reps) >= 3 && segment.some((x) => x.type === 'warm');
+      found.push(t);
+    }
+  }
+  return new Set(ramp ? found : []);
+}
+
+/**
+ * Chữ "khởi động" tính cho cả dãy tạ tăng dần đứng sau nó, tới khi gặp set chính:
+ * "khởi động 20x10, 40x6, 50x3, 3x8 60kg". Trả về vị trí các đoạn là set khởi động.
+ */
+function warmupSegments(
+  segments: Token[][],
+  joined: Set<Token[]>,
+  reads: ReturnType<typeof readSegment>[],
+  heavier: (a: number, b: number) => boolean,
+) {
+  const warm = new Set<number>();
+  const has = (i: number, type: TokenType) => segments[i].some((t) => t.type === type);
+  for (let start = 0; start < segments.length; start++) {
+    if (!has(start, 'warm')) continue;
+    warm.add(start);
+    let last: SetDraft = reads[start].sets.at(-1) ?? {};
+    const chain: { at: number; set: SetDraft; before: SetDraft }[] = [];
+    let next = start + 1;
+    for (; next < segments.length; next++) {
+      const { sets, count, index, isLast } = reads[next];
+      const [set] = sets;
+      if (sets.length !== 1 || set.weight === undefined || count || index || isLast) break;
+      if (has(next, 'warm') || has(next, 'main')) break;
+      if (last.weight !== undefined && !heavier(set.weight, last.weight)) break;
+      if ((set.reps ?? 0) > (last.reps ?? Infinity)) break;
+      chain.push({ at: next, set, before: last });
+      last = set;
+    }
+
+    const after = reads[next];
+    const main = after?.sets[0];
+    // "60kg, 8 rep, 8 rep": mức tạ này là của các set sau.
+    const started = reads[start].sets.some((s) => s.reps !== undefined);
+    if (main && main.weight === undefined && !after.count && started && last.reps === undefined)
+      chain.pop();
+    // Set chính được nói rõ, lặp lại mức tạ, hoặc nhiều lần hơn set khởi động cuối.
+    const clear =
+      after &&
+      (has(next, 'main') ||
+        has(next, 'warm') ||
+        after.count > 0 ||
+        after.index === 1 ||
+        after.sets.length > 1 ||
+        (main?.weight !== undefined && main.weight === last.weight) ||
+        (main?.reps ?? 0) > (last.reps ?? Infinity));
+    const load = after && !has(next, 'warm') ? main?.weight : undefined;
+    for (const { at, set, before } of chain) {
+      if (load !== undefined && !heavier(load, set.weight!)) break;
+      // Không rõ set chính bắt đầu ở đâu: chỉ tính các set cùng số lần, tăng từng nấc nhỏ.
+      const [low, high] = [set.weight!, before.weight ?? set.weight!].sort((a, b) => a - b);
+      const similar = high <= low * 1.5 && (set.reps ?? before.reps) === (before.reps ?? set.reps);
+      if (!clear && !similar && !joined.has(segments[at])) break;
+      warm.add(at);
+    }
+  }
+  return warm;
+}
+
 /** Ghép các đoạn của một bài, điền phần nói gọn theo set liền trước. */
-function buildSets(segments: Token[][], exercise: Exercise | undefined) {
+function buildSets(written: Token[][], exercise: Exercise | undefined) {
   const kind = exercise ? kindOf(exercise) : 'weight';
   const sets: SetDraft[] = [];
   /** Nói chung cho cả bài, ví dụ "4 set 10 rep". */
@@ -310,10 +463,23 @@ function buildSets(segments: Token[][], exercise: Exercise | undefined) {
   /** Set vừa mở bằng "set 1" mà còn thiếu số. */
   let open: { set: SetDraft; weight: boolean; reps: boolean } | null = null;
   const last = () => sets.findLast((s) => !s.warmup);
+  // Máy trợ lực: bớt kg mới là nặng hơn.
+  const assisted = exercise !== undefined && isAssisted(exercise);
+  const { segments, joined } = splitWarmup(written);
+  const heavier = (a: number, b: number) => (assisted ? a < b : a > b);
+  const repsFirst =
+    kind === 'weight' || assisted ? rampCrosses(segments, heavier) : new Set<Token>();
+  const warm = warmupSegments(
+    segments,
+    joined,
+    segments.map((tokens) => readSegment(tokens, kind, false, repsFirst)),
+    heavier,
+  );
 
-  for (const tokens of segments) {
+  for (const [at, tokens] of segments.entries()) {
     const known = header.weight !== undefined && !sets.length;
-    const read = readSegment(tokens, kind, known);
+    const read = readSegment(tokens, kind, known, repsFirst);
+    if (warm.has(at)) for (const s of read.sets) s.warmup = true;
     const [first] = read.sets;
 
     if (read.index || read.isLast) {
@@ -364,6 +530,13 @@ function buildSets(segments: Token[][], exercise: Exercise | undefined) {
       continue;
     }
 
+    // "khởi động 20kg, 25kg, 30kg, 4 rep": số lần nói sau cho các mức tạ vừa kể.
+    const unfinished = sets.at(-1);
+    if (onlyReps && header.weight === undefined && unfinished?.warmup && !unfinished.reps) {
+      for (const s of sets) if (s.warmup) s.reps ??= first.reps;
+      continue;
+    }
+
     if (!read.sets.length) {
       if (read.rir !== undefined) (sets.at(-1) ?? header).rir = read.rir;
       if (read.count) header.count = read.count;
@@ -372,13 +545,17 @@ function buildSets(segments: Token[][], exercise: Exercise | undefined) {
     const complete = read.sets.map((s): SetDraft => ({
       ...s,
       weight: s.weight ?? last()?.weight ?? header.weight,
-      reps: s.reps ?? header.reps ?? last()?.reps,
+      reps:
+        s.reps ??
+        (s.warmup ? sets.findLast((x) => x.warmup)?.reps : undefined) ??
+        header.reps ??
+        last()?.reps,
       rir: s.rir ?? header.rir,
     }));
     const ready = complete.every(
       (s) => s.reps !== undefined && (s.weight !== undefined || kind !== 'weight'),
     );
-    if (!ready && complete.length === 1) {
+    if (!ready && complete.length === 1 && !first.warmup) {
       // Mới có một nửa: giữ làm số chung cho các đoạn sau.
       if (read.count) header.count = read.count;
       Object.assign(header, complete[0]);
@@ -406,6 +583,8 @@ function buildSets(segments: Token[][], exercise: Exercise | undefined) {
     const { count, ...rest } = header;
     for (let i = 0; i < Math.max(1, Math.min(count, LIMITS.sets)); i++) sets.push({ ...rest });
   }
+  // Khởi động kể sau vẫn là tập trước.
+  sets.sort((a, b) => Number(b.warmup ?? false) - Number(a.warmup ?? false));
   return { sets, declared: header.count, kind };
 }
 

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Field, FormModal, TextArea } from '@/components/form';
 import { Button } from '@/components/ui';
 import { shiftDate, today } from '@/lib/date';
+import { isAssisted } from '@/lib/load';
 import { kindOf, setLabel } from '@/lib/stats';
 import { DEFAULT_RIR, exerciseUsage, parseWorkout, type TextExercise } from '@/lib/workoutText';
 import { addSetsToDraft, saveWorkout, useData } from '@/store/data';
@@ -73,8 +74,8 @@ function ReadExercise({
       )}
       {!issue && added && (
         <small>
-          {/assisted/i.test(exercise.name)
-            ? 'Số kg là mức trợ lực của máy.'
+          {isAssisted(exercise)
+            ? 'Số kg là mức trợ lực, càng ít càng khó.'
             : 'Số kg là tạ đeo thêm, không tính trọng lượng cơ thể.'}
         </small>
       )}
@@ -206,7 +207,8 @@ export function WorkoutTextForm({ date: startDate }: { date: string }) {
       )}
       <p className="footnote">
         60x10 là 60 kg × 10 lần, 4x10 60kg là 4 set. Nhiều bài thì mỗi bài một dòng. Có thể thêm
-        “rir 1” hoặc “khởi động”; không ghi RIR thì tính là {DEFAULT_RIR}.
+        “rir 1”; không ghi RIR thì tính là {DEFAULT_RIR}. Khởi động: “bench khởi động 4x20, 4x25,
+        4x30, 3x8 60kg” là 4 lần ở 20, 25, 30 kg rồi tới set chính.
       </p>
     </FormModal>
   );

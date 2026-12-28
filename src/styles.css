@@ -1900,8 +1900,19 @@ tr:last-child td {
 .set-table .done {
   color: var(--muted);
 }
-.set-table abbr {
-  text-decoration: none;
+.set-kind {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.set-kind:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .set-input {
   width: 74px;

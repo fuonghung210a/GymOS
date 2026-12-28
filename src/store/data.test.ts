@@ -38,6 +38,54 @@ describe('ghi set', () => {
   });
 });
 
+describe('set khởi động', () => {
+  const marks = () =>
+    state()
+      .draft!.sets.filter((s) => s.ex === 'RDL')
+      .map((s) => `${s.warmup ? 'KĐ' : ''}${s.weight}x${s.reps}${s.done ? '✓' : ''}`);
+  const main = ['70x8', '70x8', '70x8', '70x8'];
+
+  it('lần đầu tính theo tạ chính, bấm nữa thì thêm một set nhẹ hơn tạ chính', () => {
+    store.beginWorkout('ppl-ham');
+    const reps = state().draft!.sets.find((s) => s.ex === 'RDL')!.reps;
+    const rest = main.map((x) => x.replace('x8', `x${reps}`));
+    store.addWarmup('RDL');
+    expect(marks()).toEqual(['KĐ27.5x10', 'KĐ42.5x6', 'KĐ55x3', ...rest]);
+    store.addWarmup('RDL');
+    expect(marks().slice(0, 4)).toEqual(['KĐ27.5x10', 'KĐ42.5x6', 'KĐ55x3', 'KĐ67.5x3']);
+    store.addWarmup('RDL');
+    expect(marks()[4]).toBe('KĐ67.5x3');
+  });
+  it('lấy lại đúng mức tạ khởi động của buổi trước', () => {
+    const ramp = [20, 25, 30].map((weight) => ({
+      ex: 'RDL',
+      weight,
+      reps: 4,
+      rir: 2,
+      done: true,
+      warmup: true,
+    }));
+    store.saveWorkout(today(), 'Chân', [...ramp, { ...ramp[0], weight: 70, warmup: false }]);
+    store.beginWorkout('ppl-ham');
+    store.addWarmup('RDL');
+    expect(marks().slice(0, 3)).toEqual(['KĐ20x4', 'KĐ25x4', 'KĐ30x4']);
+    store.addWarmup('RDL');
+    expect(marks()[3]).toBe('KĐ35x4');
+  });
+  it('đổi qua lại giữa khởi động và set chính, khởi động luôn đứng trước', () => {
+    store.editWorkout('w4');
+    const before = state().draft!.sets;
+    const at = before.findLastIndex((s) => s.ex === 'RDL');
+    store.changeDraftSet(at, 'weight', '30');
+    store.toggleWarmup(at);
+    expect(marks()[0]).toMatch(/^KĐ30x.*✓$/);
+    expect(marks()).toHaveLength(3);
+    store.toggleWarmup(state().draft!.sets.findIndex((s) => s.warmup));
+    expect(marks().some((x) => x.startsWith('KĐ'))).toBe(false);
+    expect(state().draft!.sets).toHaveLength(before.length);
+  });
+});
+
 describe('ghi buổi tập bằng chữ', () => {
   const set = (weight: number, extra = {}) => ({
     ex: 'RDL',

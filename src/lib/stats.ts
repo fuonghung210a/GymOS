@@ -186,6 +186,12 @@ export const previousSets = (workouts: Workout[], exerciseId: string) =>
     .map((w) => completedSets(w).filter((s) => s.ex === exerciseId))
     .find((sets) => sets.length) ?? [];
 
+/** Các set khởi động của bài này ở buổi gần nhất có khởi động. */
+export const previousWarmups = (workouts: Workout[], exerciseId: string) =>
+  byDateDesc(workouts)
+    .map((w) => w.sets.filter((s) => s.ex === exerciseId && s.done && s.warmup))
+    .find((sets) => sets.length) ?? [];
+
 /** Ghi chú gần nhất của bài này ở các buổi trước. */
 export const previousNote = (workouts: Workout[], exerciseId: string) =>
   byDateDesc(workouts).find((w) => w.notes?.[exerciseId])?.notes?.[exerciseId];

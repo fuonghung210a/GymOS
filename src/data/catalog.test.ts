@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { amountLabel, parseFoods } from '@/lib/foodText';
+import { isAssisted } from '@/lib/load';
 import { search } from '@/lib/search';
 import { bestOf, findFood, setLabel, suggestIncrease, volume } from '@/lib/stats';
 import type { AppData, WorkoutSet } from '@/types';
@@ -8,6 +9,7 @@ import { EQUIPMENT, FOOD_CATEGORIES, MUSCLE_GROUPS } from './constants';
 import { createInitialData, sampleTemplates } from './seed';
 import { upgradeData } from './upgrade';
 
+const plan3 = { sets: 3, reps: 8, rest: 90 };
 const unique = (xs: string[]) => new Set(xs).size === xs.length;
 
 describe('danh mục', () => {
@@ -49,6 +51,82 @@ describe('danh mục', () => {
     const kept = upgradeData({ ...old, templates: [mine] });
     expect(kept.templates.map((t) => t.id)).toEqual(['ppl-leg', 'ppl-quad', 'ppl-ham']);
     expect(kept.schedule).toEqual(old.schedule);
+  });
+  it('buổi Push cũ đổi Dip sang Assisted Dip một lần, giữ set và reps', () => {
+    const base = createInitialData();
+    const plan = { dip: { sets: 3, reps: 8, rest: 120 } };
+    const push = { id: 'ppl-push', name: 'Push', ex: ['BP', 'dip', 'LR'], plan };
+    const mine = { id: 'cua-toi', name: 'Của tôi', ex: ['dip'] };
+    const old = {
+      ...base,
+      exercises: base.exercises.filter((e) => e.id !== 'assisted-dip'),
+      templates: [push, mine],
+    };
+    const next = upgradeData(old);
+    expect(next.templates[0]).toMatchObject({
+      ex: ['BP', 'assisted-dip', 'LR'],
+      plan: { 'assisted-dip': plan.dip },
+      swaps: [['assisted-dip', 'dip']],
+    });
+    expect(next.templates[1]).toEqual(mine);
+    expect(upgradeData(next)).toEqual(next);
+    // Sau này tự đổi lại Dip thì giữ nguyên.
+    const back = { ...next.templates[0], ex: ['BP', 'dip', 'LR'] };
+    expect(upgradeData({ ...next, templates: [back] }).templates).toEqual([back]);
+  });
+  it('chuyển set Dip cũ có ghi kg sang Assisted Dip đúng một lần', () => {
+    const { dipsMoved: _, ...base } = createInitialData();
+    const set = (ex: string, weight: number) => ({ ex, weight, reps: 8, rir: 2, done: true });
+    const day = (id: string, sets: WorkoutSet[], more = {}) => ({
+      id,
+      date: '2026-12-01',
+      name: 'Push',
+      sets,
+      ...more,
+    });
+    const free = day('b', [set('dip', 0)], { notes: { dip: 'xà ngoài trời' } });
+    const next = upgradeData({
+      ...base,
+      workouts: [
+        day('a', [set('BP', 60), set('dip', 30), set('dip', 25)], { notes: { dip: 'ghế nấc 4' } }),
+        free,
+        day('c', [set('dip', 20), set('dip', 0)], { notes: { dip: 'x' } }),
+      ],
+      draft: day('d', [set('dip', 25)], { plan: { dip: plan3 } }),
+    });
+    const [a, b, c] = next.workouts;
+    expect(a.sets).toEqual([set('BP', 60), set('assisted-dip', 30), set('assisted-dip', 25)]);
+    expect(a.notes).toEqual({ 'assisted-dip': 'ghế nấc 4' });
+    expect(b).toEqual(free);
+    expect(c.sets.map((s) => s.ex)).toEqual(['assisted-dip', 'dip']);
+    expect(c.notes).toEqual({ dip: 'x' });
+    expect(next.draft!.sets[0].ex).toBe('assisted-dip');
+    expect(next.draft!.plan!['assisted-dip']).toEqual(plan3);
+    expect(upgradeData(next)).toEqual(next);
+
+    // Sau này đeo thêm tạ khi tập Dip thì vẫn là Dip.
+    const later = { ...next, workouts: [day('e', [set('dip', 10)])] };
+    expect(upgradeData(later).workouts).toEqual(later.workouts);
+  });
+  it('bài Assisted tự tạo: không thêm bài trùng, số kg là trợ lực', () => {
+    const base = createInitialData();
+    const own = {
+      id: 'u1',
+      name: 'Assisted dips',
+      group: 'Ngực',
+      secondary: '',
+      pattern: '',
+      cue: '',
+    };
+    const next = upgradeData({
+      ...base,
+      exercises: [...base.exercises.filter((e) => e.id !== 'assisted-dip'), own],
+      templates: [{ id: 'ppl-push', name: 'Push', ex: ['dip'] }],
+    });
+    expect(next.exercises.some((e) => e.id === 'assisted-dip')).toBe(false);
+    expect(isAssisted(next.exercises.find((e) => e.id === 'u1')!)).toBe(true);
+    expect(next.templates[0].ex).toEqual(['u1']);
+    expect(isAssisted(next.exercises.find((e) => e.id === 'dip')!)).toBe(false);
   });
   it('giáo án mẫu chỉ dùng bài có trong danh mục', () => {
     const ids = new Set(exerciseCatalog.map((e) => e.id));

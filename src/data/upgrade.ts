@@ -1,18 +1,22 @@
+import { kindFor } from '@/lib/load';
 import { normalize } from '@/lib/search';
-import type { AppData, Template } from '@/types';
+import type { AppData, Exercise, Template, Workout } from '@/types';
 import { exerciseCatalog, foodCatalog } from './catalog';
 import { sampleTemplates } from './seed';
 
 type Named = { id: string; name: string };
 
+/** "Assisted Dips" tự tạo và "Assisted Dip" của danh mục là một bài. */
+const sameName = (name: string) => normalize(name).replace(/s\b/g, '');
+
 /** Giữ nguyên mục của người dùng, điền trường còn thiếu và thêm mục mới của danh mục. */
 function mergeCatalog<T extends Named>(own: T[], catalog: T[]): T[] {
   const known = new Map(catalog.map((x) => [x.id, x]));
   const ids = new Set(own.map((x) => x.id));
-  const names = new Set(own.map((x) => normalize(x.name)));
+  const names = new Set(own.map((x) => sameName(x.name)));
   return [
     ...own.map((x) => ({ ...known.get(x.id), ...x })),
-    ...catalog.filter((x) => !ids.has(x.id) && !names.has(normalize(x.name))),
+    ...catalog.filter((x) => !ids.has(x.id) && !names.has(sameName(x.name))),
   ];
 }
 
@@ -55,15 +59,67 @@ function addSplit(data: AppData): Pick<AppData, 'templates' | 'schedule' | 'hasS
 }
 
 /**
+ * Buổi Push mẫu từng dùng Dip không trợ lực: đổi sang Assisted Dip, giữ nguyên set và reps. Dip vẫn
+ * là bài đổi được, nên khi đã có nhóm đổi bài đó thì thôi, để người dùng tự chọn.
+ */
+function assistDip(templates: Template[], to: string): Template[] {
+  return templates.map((t) => {
+    if (t.id !== 'ppl-push' || !t.ex.includes('dip') || t.ex.includes(to)) return t;
+    if (t.swaps?.some((group) => group.includes('dip'))) return t;
+    const { dip, ...plan } = t.plan ?? {};
+    return {
+      ...t,
+      ex: t.ex.map((id) => (id === 'dip' ? to : id)),
+      ...(t.plan && { plan: { ...plan, ...(dip && { [to]: dip }) } }),
+      swaps: [...(t.swaps ?? []), [to, 'dip']],
+    };
+  });
+}
+
+/**
+ * Trước khi có Assisted Dip, số kg ghi ở Dip là mức trợ lực: chuyển các set đó sang bài mới. Set
+ * 0 kg giữ nguyên là Dip. Chỉ chạy một lần, để sau này đeo thêm tạ khi tập Dip không bị chuyển.
+ */
+function moveDips<T extends Workout | null>(workout: T, to: string): T {
+  const moved = (s: Workout['sets'][number]) => s.ex === 'dip' && s.weight > 0;
+  if (!workout?.sets.some(moved)) return workout;
+  const sets = workout.sets.map((s) => (moved(s) ? { ...s, ex: to } : s));
+  const { notes, plan } = workout;
+  const next = { ...workout, sets };
+  if (plan?.dip) next.plan = { [to]: plan.dip, ...plan };
+  if (notes?.dip && !sets.some((s) => s.ex === 'dip')) {
+    const { dip, ...rest } = notes;
+    next.notes = { ...rest, [to]: [rest[to], dip].filter(Boolean).join('. ') };
+  }
+  return next;
+}
+
+/**
  * Đưa dữ liệu từ bản cũ lên cấu trúc hiện tại. Kết quả chỉ phụ thuộc đầu vào, nên các thiết bị
  * tự nâng cấp giống hệt nhau và không tạo xung đột đồng bộ.
  */
-export const upgradeData = (data: AppData): AppData => ({
-  ...data,
-  exercises: mergeCatalog(data.exercises, exerciseCatalog),
-  foods: mergeCatalog(data.foods, foodCatalog),
-  combos: data.combos ?? [],
-  measures: data.measures ?? [],
-  inbody: data.inbody ?? [],
-  ...addSplit(data),
-});
+export const upgradeData = (data: AppData): AppData => {
+  const exercises = mergeCatalog(data.exercises, exerciseCatalog).map((e) => {
+    const kind = kindFor(e.name, e.kind);
+    return kind === (e.kind ?? 'weight') ? e : { ...e, kind };
+  });
+  const split = addSplit(data);
+  const isAssistedDip = (e: Exercise) => sameName(e.name) === 'assisted dip';
+  const dip = exercises.find((e) => isAssistedDip(e) && !e.hidden) ?? exercises.find(isAssistedDip);
+  return {
+    ...data,
+    exercises,
+    foods: mergeCatalog(data.foods, foodCatalog),
+    combos: data.combos ?? [],
+    measures: data.measures ?? [],
+    inbody: data.inbody ?? [],
+    ...split,
+    templates: dip && !dip.hidden ? assistDip(split.templates, dip.id) : split.templates,
+    ...(dip &&
+      !data.dipsMoved && {
+        workouts: data.workouts.map((w) => moveDips(w, dip.id)),
+        draft: moveDips(data.draft, dip.id),
+        dipsMoved: true as const,
+      }),
+  };
+};
